@@ -1,4 +1,4 @@
-import { APP_NAME, ITEMS_COLLECTION, PAGE_SIZE } from "./config.js";
+import { APP_NAME, APP_FULL_NAME, BUSINESS_NAME, ITEMS_COLLECTION, PAGE_SIZE } from "./config.js";
 import { auth, db } from "./firebase.js";
 import { compressImage, uploadToDrive } from "./drive-upload.js";
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
@@ -12,8 +12,9 @@ let lastDoc = null;
 let hasMore = false;
 let editingId = null;
 
-document.title = APP_NAME;
+document.title = APP_NAME + " - " + APP_FULL_NAME;
 $("app-name").textContent = APP_NAME;
+document.querySelectorAll("[data-business]").forEach((el) => (el.textContent = BUSINESS_NAME));
 
 function setMsg(el, text, type) {
   el.hidden = !text;

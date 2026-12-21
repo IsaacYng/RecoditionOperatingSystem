@@ -1,1 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2563eb"/><path d="M18 24h28l-3 20H21z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M26 24c0-6 3-10 6-10s6 4 6 10" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2563eb"/><text x="32" y="42" font-family="Arial" font-weight="700" font-size="24" text-anchor="middle" fill="#fff">RMS</text></svg>

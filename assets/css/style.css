@@ -43,3 +43,5 @@ button{cursor:pointer}
 .actions{display:flex;gap:6px;margin-top:10px}
 .actions button{flex:1;padding:7px 4px;font-size:.8rem}
 .card .noimg{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.8rem}
+.muted{color:var(--muted);font-size:.9rem}
+.site-header h1 small{display:block;font-weight:400;font-size:.75rem;color:var(--muted)}

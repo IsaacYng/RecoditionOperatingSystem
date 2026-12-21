@@ -9,11 +9,11 @@ export const firebaseConfig = {
   appId: "1:331335997414:web:f08d9b253c82238052e827"
 };
 
-export const APP_NAME = "Test App";
+export const APP_NAME = "RMS";
+export const APP_FULL_NAME = "Recondition Management System";
+export const BUSINESS_NAME = "Bikers Phidim \u00b7 Malik Recondition";
 export const ITEMS_COLLECTION = "items";
 export const PAGE_SIZE = 12;
 
+// Apps Script web app URL. No secret is needed: uploads are authorised with the staff Firebase login.
 export const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbywrF4Z4SYonc5WyshzYplKgFFSdXLQqtQVNqpj0FEZLx3A7ydvulp8GM0P4Vq9QzDHiA/exec";
-// Must be exactly the same text as SECRET_KEY in apps-script/Code.gs.
-// Visible in frontend code: acceptable for a test app only.
-export const APPS_SCRIPT_SECRET = "mero_test_secret_2026_x7";

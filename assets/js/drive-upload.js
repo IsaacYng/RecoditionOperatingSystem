@@ -1,4 +1,5 @@
-import { APPS_SCRIPT_URL, APPS_SCRIPT_SECRET } from "./config.js";
+import { APPS_SCRIPT_URL } from "./config.js";
+import { auth } from "./firebase.js";
 
 const MAX_WIDTH = 1000;
 const TARGET_BYTES = 200 * 1024;
@@ -54,11 +55,13 @@ export async function uploadToDrive(blob, fileName) {
   if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("PASTE")) {
     throw new Error("Apps Script URL is not set in assets/js/config.js.");
   }
+  if (!auth.currentUser) throw new Error("Please log in again.");
+  const idToken = await auth.currentUser.getIdToken();
   const res = await fetch(APPS_SCRIPT_URL, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify({
-      secret: APPS_SCRIPT_SECRET,
+      idToken,
       fileName,
       mimeType: "image/jpeg",
       base64: await toBase64(blob)
