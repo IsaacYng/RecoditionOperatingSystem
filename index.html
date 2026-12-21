@@ -8,12 +8,19 @@
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-  <header class="site-header"><h1 id="app-name">Test App</h1></header>
+  <header class="site-header"><div class="container"><h1 id="app-name">Test App</h1><a href="admin.html">Admin</a></div></header>
   <main class="container">
-    <section class="panel">
-      <h2>Connection test</h2>
-      <div id="status" class="status loading">Starting...</div>
-    </section>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search items...">
+      <select id="filter">
+        <option value="all">All</option>
+        <option value="available">Available</option>
+        <option value="sold">Sold</option>
+      </select>
+    </div>
+    <div id="state" class="status loading">Loading...</div>
+    <div id="list" class="grid"></div>
+    <div class="center"><button id="more" class="btn" hidden>Load more</button></div>
   </main>
   <script type="module" src="assets/js/app.js"></script>
 </body>
