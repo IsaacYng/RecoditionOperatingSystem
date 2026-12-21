@@ -37,3 +37,9 @@ button{cursor:pointer}
 .row .info{flex:1;min-width:0}
 .row .info div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #preview{max-width:200px;border-radius:8px;margin-top:8px}
+#userbar{display:flex;gap:10px;align-items:center;font-size:.85rem;color:var(--muted)}
+#userbar button{padding:6px 10px}
+.count{color:var(--muted);font-size:.85rem;margin-top:12px}
+.actions{display:flex;gap:6px;margin-top:10px}
+.actions button{flex:1;padding:7px 4px;font-size:.8rem}
+.card .noimg{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.8rem}

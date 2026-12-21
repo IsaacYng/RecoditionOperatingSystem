@@ -3,24 +3,61 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
   <title>Test App</title>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-  <header class="site-header"><div class="container"><h1 id="app-name">Test App</h1><a href="admin.html">Admin</a></div></header>
-  <main class="container">
-    <div class="toolbar">
-      <input id="search" type="search" placeholder="Search items...">
-      <select id="filter">
-        <option value="all">All</option>
-        <option value="available">Available</option>
-        <option value="sold">Sold</option>
-      </select>
+  <header class="site-header">
+    <div class="container">
+      <h1 id="app-name">Test App</h1>
+      <div id="userbar" hidden><span id="who"></span> <button id="logout" type="button">Log out</button></div>
     </div>
-    <div id="state" class="status loading">Loading...</div>
-    <div id="list" class="grid"></div>
-    <div class="center"><button id="more" class="btn" hidden>Load more</button></div>
+  </header>
+
+  <main class="container">
+    <section id="login" class="panel" hidden>
+      <h2>Staff login</h2>
+      <form id="login-form">
+        <label>Email <input id="email" type="email" required autocomplete="username"></label>
+        <label>Password <input id="password" type="password" required autocomplete="current-password"></label>
+        <p><button class="btn" type="submit">Log in</button></p>
+      </form>
+      <div id="login-msg" class="status" hidden></div>
+    </section>
+
+    <section id="app" hidden>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Search items...">
+        <select id="filter">
+          <option value="all">All</option>
+          <option value="available">Available</option>
+          <option value="sold">Sold</option>
+        </select>
+        <button id="add-btn" class="btn" type="button">+ Add item</button>
+      </div>
+
+      <div id="form-panel" class="panel" hidden>
+        <h2 id="form-title">Add item</h2>
+        <form id="item-form">
+          <label>Title <input id="title" type="text" required maxlength="120"></label>
+          <label>Price (Rs.) <input id="price" type="number" min="0" step="any" required></label>
+          <label>Description <textarea id="description" maxlength="500"></textarea></label>
+          <label>Status
+            <select id="status"><option value="available">Available</option><option value="sold">Sold</option></select>
+          </label>
+          <label>Photo <input id="photo" type="file" accept="image/*"></label>
+          <img id="preview" alt="Preview" hidden>
+          <p><button id="save" class="btn" type="submit">Add item</button> <button id="cancel" type="button">Cancel</button></p>
+        </form>
+      </div>
+
+      <div id="msg" class="status" hidden></div>
+      <div id="count" class="count"></div>
+      <div id="list" class="grid"></div>
+      <div class="center"><button id="more" class="btn" type="button" hidden>Load more</button></div>
+    </section>
   </main>
   <script type="module" src="assets/js/app.js"></script>
 </body>
