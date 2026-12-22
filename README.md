@@ -17,5 +17,9 @@ Bikers Phidim / Malik Recondition. Plain HTML, CSS and JavaScript (ES modules) w
 ## Security note
 The Firebase web config is public by design; data is protected by Firestore rules. The repository holds no secrets, so it is safe to keep public (GitHub Pages is free for public repos). Photos are stored in Drive as "anyone with the link", so treat photo links as public.
 
+## Sections (V2)
+Drawer menu: Dashboard (counts), Stock, Exchange (brand, model, make year, reg no, valuation, blue book), Ledger (add/edit entries + printable statement and CSV).
+Firestore collections: `items`, `exchange`, `ledger` (rules: see `firebase/rms-rules-blocks.txt`).
+
 ## Roadmap
-Recondition stock (purchase, repair cost, sale), exchange, payment ledger, blue book tools, documents, activity log, trash, backup.
+Payment links to stock, blue book tracking, documents, activity log, trash, backup.

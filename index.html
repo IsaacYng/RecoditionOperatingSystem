@@ -9,57 +9,86 @@
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-  <header class="site-header">
-    <div class="container">
-      <h1><span id="app-name">RMS</span><small data-business></small></h1>
-      <div id="userbar" hidden><span id="who"></span> <button id="logout" type="button">Log out</button></div>
-    </div>
-  </header>
-
-  <main class="container">
-    <section id="login" class="panel" hidden>
-      <h2>RMS staff login</h2>
-      <p class="muted" data-business></p>
-      <form id="login-form">
-        <label>Email <input id="email" type="email" required autocomplete="username"></label>
-        <label>Password <input id="password" type="password" required autocomplete="current-password"></label>
-        <p><button class="btn" type="submit">Log in</button></p>
-      </form>
-      <div id="login-msg" class="status" hidden></div>
+  <section id="login" class="login-wrap" hidden>
+      <div class="login-shell">
+        <div class="login-hero">
+          <p class="hero-hello">Welcome to</p>
+          <div class="hero-logo">RMS</div>
+          <h1 class="hero-name">Recondition Management System</h1>
+          <p class="hero-note">Staff access only. Sign in with the account your admin created for you.</p>
+          <p class="hero-foot" data-business></p>
+        </div>
+        <div class="login-form-side">
+          <h2>Sign in to your account</h2>
+          <form id="login-form" autocomplete="on">
+            <label>Email <input id="email" type="email" placeholder="Enter your email" required autocomplete="username"></label>
+            <label>Password <input id="password" type="password" placeholder="Enter your password" required autocomplete="current-password"></label>
+            <div class="login-actions">
+              <button class="login-btn" type="submit">Log in</button>
+              <button id="forgot" class="link-btn" type="button">Forgot password?</button>
+            </div>
+          </form>
+          <div id="login-msg" class="status" hidden></div>
+        </div>
+      </div>
     </section>
 
-    <section id="app" hidden>
-      <div class="toolbar">
-        <input id="search" type="search" placeholder="Search items...">
-        <select id="filter">
-          <option value="all">All</option>
-          <option value="available">Available</option>
-          <option value="sold">Sold</option>
-        </select>
-        <button id="add-btn" class="btn" type="button">+ Add item</button>
-      </div>
+  <div id="app" hidden>
+    <header class="topbar"><button id="menu-btn" class="btn" type="button" aria-label="Open menu">&#9776;</button><strong id="page-title">Dashboard</strong></header>
+    <div id="scrim" hidden></div>
+    <aside id="drawer">
+      <div class="drawer-brand"><strong id="app-name">RMS</strong><small data-business></small></div>
+      <nav>
+        <button type="button" data-sec="secDashboard">Dashboard</button>
+        <button type="button" data-sec="secStock">Stock</button>
+        <button type="button" data-sec="secExchange">Exchange</button>
+        <button type="button" data-sec="secLedger">Ledger</button>
+      </nav>
+      <div class="who"><div id="who"></div><button id="logout" type="button">Log out</button></div>
+    </aside>
 
-      <div id="form-panel" class="panel" hidden>
-        <h2 id="form-title">Add item</h2>
-        <form id="item-form">
-          <label>Title <input id="title" type="text" required maxlength="120"></label>
-          <label>Price (Rs.) <input id="price" type="number" min="0" step="any" required></label>
-          <label>Description <textarea id="description" maxlength="500"></textarea></label>
-          <label>Status
-            <select id="status"><option value="available">Available</option><option value="sold">Sold</option></select>
-          </label>
-          <label>Photo <input id="photo" type="file" accept="image/*"></label>
-          <img id="preview" alt="Preview" hidden>
-          <p><button id="save" class="btn" type="submit">Add item</button> <button id="cancel" type="button">Cancel</button></p>
-        </form>
-      </div>
+    <main class="container">
+      <section id="secDashboard" class="sec" hidden>
+        <h2>Dashboard</h2>
+        <div id="dash-stats" class="stats"></div>
+      </section>
 
-      <div id="msg" class="status" hidden></div>
-      <div id="count" class="count"></div>
-      <div id="list" class="grid"></div>
-      <div class="center"><button id="more" class="btn" type="button" hidden>Load more</button></div>
-    </section>
-  </main>
+      <section id="secStock" class="sec" hidden>
+        <h2>Stock</h2>
+        <div class="toolbar">
+          <input id="search" type="search" placeholder="Search items...">
+          <select id="filter"><option value="all">All</option><option value="available">Available</option><option value="sold">Sold</option></select>
+          <button id="add-btn" class="btn" type="button">+ Add item</button>
+        </div>
+        <div id="form-panel" class="panel" hidden>
+          <h3 id="form-title">Add item</h3>
+          <form id="item-form">
+            <label>Title <input id="title" type="text" required maxlength="120"></label>
+            <label>Price (Rs.) <input id="price" type="number" min="0" step="any" required></label>
+            <label>Description <textarea id="description" maxlength="500"></textarea></label>
+            <label>Status <select id="status"><option value="available">Available</option><option value="sold">Sold</option></select></label>
+            <label>Photo <input id="photo" type="file" accept="image/*"></label>
+            <img id="preview" alt="Preview" hidden>
+            <p><button id="save" class="btn" type="submit">Add item</button> <button id="cancel" type="button">Cancel</button></p>
+          </form>
+        </div>
+        <div id="msg" class="status" hidden></div>
+        <div id="count" class="count"></div>
+        <div id="list" class="grid"></div>
+        <div class="center"><button id="more" class="btn" type="button" hidden>Load more</button></div>
+      </section>
+
+      <section id="secExchange" class="sec" hidden>
+        <h2>Exchange</h2>
+        <div id="exchange-root"></div>
+      </section>
+
+      <section id="secLedger" class="sec" hidden>
+        <h2>Ledger</h2>
+        <div id="ledger-root"></div>
+      </section>
+    </main>
+  </div>
   <script type="module" src="assets/js/app.js"></script>
 </body>
 </html>

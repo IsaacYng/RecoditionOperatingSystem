@@ -1,0 +1,29 @@
+// Paste INSIDE "match /databases/{database}/documents { ... }", next to the existing "items" block.
+// Needs the rmsAdmin() and rmsStaff() functions already in your rules.
+
+match /exchange/{id} {
+  allow read: if rmsStaff();
+  allow create, update: if rmsStaff()
+    && request.resource.data.keys().hasOnly(['brand','modelName','makeYear','regNo','valuation','blueBook','blueBookImageUrl','blueBookImageId','createdAt','updatedAt'])
+    && request.resource.data.brand is string && request.resource.data.brand.size() > 0 && request.resource.data.brand.size() <= 40
+    && request.resource.data.modelName is string && request.resource.data.modelName.size() > 0 && request.resource.data.modelName.size() <= 60
+    && request.resource.data.makeYear is number && request.resource.data.makeYear >= 1970 && request.resource.data.makeYear <= 2100
+    && request.resource.data.regNo is string && request.resource.data.regNo.size() > 0 && request.resource.data.regNo.size() <= 30
+    && request.resource.data.valuation is number && request.resource.data.valuation >= 0
+    && request.resource.data.blueBook in ['received', 'pending']
+    && request.resource.data.blueBookImageUrl is string
+    && request.resource.data.blueBookImageId is string;
+  allow delete: if rmsAdmin();
+}
+
+match /ledger/{id} {
+  allow read: if rmsStaff();
+  allow create, update: if rmsStaff()
+    && request.resource.data.keys().hasOnly(['date','party','type','amount','note','createdAt','updatedAt'])
+    && request.resource.data.date is string && request.resource.data.date.size() == 10
+    && request.resource.data.party is string && request.resource.data.party.size() > 0 && request.resource.data.party.size() <= 80
+    && request.resource.data.type in ['debit', 'credit']
+    && request.resource.data.amount is number && request.resource.data.amount > 0
+    && request.resource.data.note is string && request.resource.data.note.size() <= 300;
+  allow delete: if rmsAdmin();
+}

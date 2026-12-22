@@ -45,3 +45,64 @@ button{cursor:pointer}
 .card .noimg{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.8rem}
 .muted{color:var(--muted);font-size:.9rem}
 .site-header h1 small{display:block;font-weight:400;font-size:.75rem;color:var(--muted)}
+
+/* ---------- Login page ---------- */
+body:has(#login:not([hidden])) .site-header{display:none}
+body:has(#login:not([hidden])) .container{max-width:none;padding:0}
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:#e5e7eb}
+.login-shell{width:100%;max-width:900px;min-height:520px;display:grid;grid-template-columns:1fr 1fr;border-radius:24px;overflow:hidden;background:#fff;box-shadow:0 20px 50px rgba(15,23,42,.18)}
+.login-hero{background:linear-gradient(160deg,#0b4ea8,#1e90ff);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 28px 56px;gap:10px;position:relative}
+.hero-hello{margin:0;font-size:1.25rem;font-weight:600}
+.hero-logo{width:84px;height:84px;border-radius:50%;background:#fff;color:#1d4ed8;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.25rem;letter-spacing:.5px;margin:10px 0 2px}
+.hero-name{margin:0;font-size:1.2rem}
+.hero-note{margin:10px 0 0;font-size:.8rem;line-height:1.5;opacity:.9;max-width:260px}
+.hero-foot{position:absolute;bottom:20px;left:0;right:0;margin:0;font-size:.72rem;opacity:.85}
+.login-form-side{position:relative;display:flex;flex-direction:column;justify-content:center;padding:40px 44px 40px 72px;background:#fff}
+.login-form-side::before{content:"";position:absolute;top:0;bottom:0;left:-70px;width:100px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='120'%3E%3Cg fill='%23bfdbfe' opacity='.55'%3E%3Ccircle cx='50' cy='0' r='40'/%3E%3Ccircle cx='50' cy='60' r='40'/%3E%3Ccircle cx='50' cy='120' r='40'/%3E%3C/g%3E%3Cg fill='white'%3E%3Ccircle cx='72' cy='30' r='40'/%3E%3Ccircle cx='72' cy='90' r='40'/%3E%3C/g%3E%3C/svg%3E") repeat-y left top}
+.login-form-side h2{margin:0 0 10px;font-size:1.3rem;text-align:center}
+.login-form-side label{margin-top:20px;font-size:.95rem}
+.login-form-side input{width:100%;border:0;border-bottom:2px solid #7dd3fc;border-radius:0;padding:10px 28px 8px 0;background:transparent;margin-top:2px}
+.login-form-side input:focus{outline:0;border-bottom-color:#2563eb}
+.login-form-side input:not(:placeholder-shown):valid{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") no-repeat right 4px center/18px}
+.login-actions{display:flex;align-items:center;gap:16px;margin-top:28px;flex-wrap:wrap}
+.login-btn{padding:11px 36px;border:0;border-radius:99px;color:#fff;font-weight:600;background:linear-gradient(#3b82f6,#1d4ed8);box-shadow:0 6px 14px rgba(37,99,235,.35)}
+.login-btn:active{transform:translateY(1px)}
+.link-btn{border:0;background:none;padding:6px 0;color:#2563eb;font-size:.9rem}
+@media(max-width:760px){
+  .login-wrap{padding:0;align-items:stretch;background:#fff}
+  .login-shell{grid-template-columns:1fr;grid-template-rows:auto 1fr;border-radius:0;box-shadow:none;min-height:100vh;max-width:none}
+  .login-hero{padding:28px 20px 70px}
+  .hero-logo{width:64px;height:64px;font-size:1rem}
+  .hero-note,.hero-foot{display:none}
+  .login-form-side{padding:12px 28px 32px;justify-content:flex-start}
+  .login-form-side::before{top:-70px;bottom:auto;left:0;right:0;width:auto;height:100px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='100'%3E%3Cg fill='%23bfdbfe' opacity='.55'%3E%3Ccircle cx='0' cy='50' r='40'/%3E%3Ccircle cx='60' cy='50' r='40'/%3E%3Ccircle cx='120' cy='50' r='40'/%3E%3C/g%3E%3Cg fill='white'%3E%3Ccircle cx='30' cy='72' r='40'/%3E%3Ccircle cx='90' cy='72' r='40'/%3E%3C/g%3E%3C/svg%3E") repeat-x left top}
+}
+
+/* ---------- V2: drawer, sections, statement ---------- */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#fff;border-bottom:1px solid var(--border)}
+.topbar .btn{padding:6px 12px;font-size:1.1rem}
+#scrim{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:40}
+#drawer{position:fixed;top:0;bottom:0;left:0;width:270px;max-width:84vw;z-index:50;background:#0f2a5c;color:#e8eefc;display:flex;flex-direction:column;padding:18px 14px;transform:translateX(-105%);transition:transform .2s}
+#drawer.open{transform:none}
+.drawer-brand{display:flex;flex-direction:column;gap:2px;margin-bottom:18px}
+.drawer-brand strong{font-size:1.3rem}.drawer-brand small{color:#9db4e8}
+#drawer nav{flex:1;display:flex;flex-direction:column;gap:4px}
+#drawer nav button{text-align:left;background:transparent;border:0;color:inherit;padding:12px;border-radius:10px;font-size:1rem}
+#drawer nav button.active{background:rgba(255,255,255,.16);font-weight:600}
+.who{border-top:1px solid rgba(255,255,255,.18);padding-top:12px;display:flex;flex-direction:column;gap:8px;font-size:.85rem;word-break:break-all}
+.sec{padding-top:6px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+.stat-n{font-size:1.8rem;font-weight:700;color:var(--primary)}.stat-l{color:var(--muted);font-size:.85rem}
+.preview{max-width:200px;border-radius:8px;margin-top:8px;display:block}
+.tablewrap{overflow-x:auto;margin-top:12px}
+table.stmt{width:100%;border-collapse:collapse;font-size:.9rem}
+table.stmt th,table.stmt td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:left}
+table.stmt .num{text-align:right;white-space:nowrap}
+table.stmt tr.tot td{font-weight:700;border-top:2px solid var(--text)}
+#stmtOut{margin-top:12px}
+@media print{
+  body *{visibility:hidden}
+  #stmtOut,#stmtOut *{visibility:visible}
+  #stmtOut{position:absolute;left:0;top:0;width:100%}
+}

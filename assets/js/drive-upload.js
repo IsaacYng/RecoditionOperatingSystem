@@ -71,3 +71,11 @@ export async function uploadToDrive(blob, fileName) {
   if (!data.success) throw new Error(data.error || "Upload failed.");
   return { fileId: data.fileId, imageUrl: data.imageUrl };
 }
+
+/** Compress + upload in one step. Returns { fileId, imageUrl }. */
+export async function processPhoto(file, onStatus = () => {}) {
+  onStatus("Compressing photo...");
+  const blob = await compressImage(file);
+  onStatus("Uploading photo (" + Math.round(blob.size / 1024) + " KB)...");
+  return uploadToDrive(blob, file.name);
+}
