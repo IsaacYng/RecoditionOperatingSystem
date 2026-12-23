@@ -10,7 +10,7 @@ const MAX_BYTES = 1.5 * 1024 * 1024;                    // reject files larger t
 const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 function doGet() {
-  return jsonResponse({ success: true, message: "Apps Script running" });
+  return jsonResponse({ success: true, message: "Apps Script running (v2 token auth)" });
 }
 
 function doPost(e) {
@@ -18,7 +18,8 @@ function doPost(e) {
     if (!e || !e.postData || !e.postData.contents) throw new Error("Empty request body.");
     const data = JSON.parse(e.postData.contents);
 
-    if (!isStaff(data.idToken)) throw new Error("Unauthorized.");
+    const code = checkStaff(data.idToken);
+    if (code !== 200) throw new Error("Unauthorized (code " + code + ").");
     if (ALLOWED_MIME_TYPES.indexOf(data.mimeType) === -1) throw new Error("Only JPEG, PNG or WebP images are allowed.");
     if (!data.base64 || typeof data.base64 !== "string") throw new Error("Missing image data.");
 
@@ -43,9 +44,9 @@ function doPost(e) {
   }
 }
 
-/** True only if Firestore lets this Firebase ID token read the staff-only collection. */
-function isStaff(idToken) {
-  if (!idToken || typeof idToken !== "string" || idToken.length > 4096) return false;
+/** Returns 200 only if Firestore lets this Firebase ID token read the staff-only collection (0 = no token). */
+function checkStaff(idToken) {
+  if (!idToken || typeof idToken !== "string" || idToken.length > 4096) return 0;
   const url = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
     "/databases/(default)/documents/" + AUTH_COLLECTION + "?pageSize=1";
   const res = UrlFetchApp.fetch(url, {
@@ -53,7 +54,7 @@ function isStaff(idToken) {
     headers: { Authorization: "Bearer " + idToken },
     muteHttpExceptions: true
   });
-  return res.getResponseCode() === 200;
+  return res.getResponseCode();
 }
 
 function jsonResponse(obj) {
