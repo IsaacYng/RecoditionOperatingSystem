@@ -1,6 +1,6 @@
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { h, btn, setMsg, session } from "./ui.js";
+import { h, btn, setMsg, session, canWrite } from "./ui.js";
 import { processPhoto } from "./drive-upload.js";
 
 /** Generic add / edit / delete / search list used by Exchange and Ledger. */
@@ -46,7 +46,7 @@ export function createCrud(cfg) {
     title.textContent = (item ? "Edit " : "Add ") + cfg.noun;
     if (item) {
       editingId = item.id;
-      cfg.fields.forEach((f) => (inputs[f.name].value = item[f.name] ?? ""));
+      cfg.fields.forEach((f) => (inputs[f.name].value = item[f.name] ?? (f.options ? f.options[0][0] : "")));
       if (cfg.photo && item[cfg.photo.url]) { preview.src = item[cfg.photo.url]; preview.hidden = false; }
     } else if (cfg.defaults) {
       Object.entries(cfg.defaults()).forEach(([k, v]) => (inputs[k].value = v));
@@ -91,7 +91,8 @@ export function createCrud(cfg) {
     const info = h("div", { class: "info" }, h("strong", {}, t), lines.map((l) => h("div", { class: "muted" }, l)));
     const kids = [];
     if (cfg.photo && item[cfg.photo.url]) kids.push(h("img", { src: item[cfg.photo.url], alt: "", loading: "lazy" }));
-    kids.push(info, btn("Edit", "", () => openForm(item)));
+    kids.push(info);
+    if (canWrite(cfg.col)) kids.push(btn("Edit", "", () => openForm(item)));
     if (session.role === "admin") kids.push(btn("Delete", "btn danger", () => remove(item)));
     return h("div", { class: "row" }, kids);
   }
@@ -113,6 +114,7 @@ export function createCrud(cfg) {
     }
   }
   async function load() {
+    addBtn.hidden = !canWrite(cfg.col);
     try {
       const snap = await getDocs(query(collection(db, cfg.col), orderBy(cfg.sort || "createdAt", "desc"), limit(500)));
       items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -120,7 +122,8 @@ export function createCrud(cfg) {
     } catch (err) { setMsg(msg, "Could not load: " + (err.code || err.message), "error"); }
   }
 
+  const addBtn = btn("+ Add " + cfg.noun, "btn", () => openForm(null));
   search.addEventListener("input", render);
-  root.append(h("div", { class: "toolbar" }, search, btn("+ Add " + cfg.noun, "btn", () => openForm(null))), form, msg, count, list);
+  root.append(h("div", { class: "toolbar" }, search, addBtn), form, msg, count, list);
   return { load, getItems: () => items, reset() { items = []; list.replaceChildren(); closeForm(); } };
 }

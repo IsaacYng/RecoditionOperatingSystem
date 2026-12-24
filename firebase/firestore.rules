@@ -1,0 +1,41 @@
+// Full Firestore rules for RMS. Paste the whole file into Firebase Console > Firestore > Rules, then Publish.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function rmsRoot() { return request.auth != null && request.auth.uid == "YRiDHgwcjOdfzttlmJOG4xbk6Qo2"; }
+    function rmsDoc() { return get(/databases/$(database)/documents/rms_staff/$(request.auth.uid)).data; }
+    function rmsRole() {
+      return rmsRoot() ? "admin"
+        : request.auth != null && exists(/databases/$(database)/documents/rms_staff/$(request.auth.uid))
+          && rmsDoc().get("active", true) != false ? rmsDoc().get("role", "viewer") : "none";
+    }
+    function rmsAny() { return rmsRole() in ["admin", "showroom", "recondition", "viewer", "staff"]; }
+
+    match /rms_staff/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || rmsRole() == "admin";
+      allow create: if rmsRole() == "admin" && (rmsRoot() || request.resource.data.role != "admin");
+      allow update: if rmsRole() == "admin" && (rmsRoot() || (resource.data.role != "admin" && request.resource.data.role != "admin"));
+    }
+    match /items/{id} {
+      allow read: if rmsAny() && rmsRole() != "showroom";
+      allow create, update: if rmsRole() in ["admin", "recondition"];
+      allow delete: if rmsRole() == "admin";
+    }
+    match /exchange/{id} {
+      allow read: if rmsAny();
+      allow create, update: if rmsRole() in ["admin", "showroom"];
+      allow delete: if rmsRole() == "admin";
+    }
+    match /ledger/{id} {
+      allow read: if rmsAny() && rmsRole() != "recondition";
+      allow create, update: if rmsRole() in ["admin", "showroom"];
+      allow delete: if rmsRole() == "admin";
+    }
+    match /issues/{id} {
+      allow read: if rmsAny();
+      allow create: if rmsRole() in ["admin", "recondition"] && request.resource.data.status == "open" && request.resource.data.by == request.auth.uid;
+      allow update: if rmsRole() in ["admin", "showroom"] && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reply", "updatedAt"]);
+      allow delete: if rmsRole() == "admin";
+    }
+  }
+}

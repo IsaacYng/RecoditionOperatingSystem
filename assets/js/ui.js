@@ -18,3 +18,10 @@ export function h(tag, props = {}, ...kids) {
 export const btn = (label, cls, onclick) => h("button", { type: "button", class: cls || "", onclick }, label);
 /** Filled in after login: role is "admin" | "staff"; root is true for the main admin. */
 export const session = { role: null, root: false };
+
+export const ROLES = { admin: "Admin", showroom: "Showroom", recondition: "Recondition", viewer: "Viewer" };
+const WRITE = { items: ["admin", "recondition"], exchange: ["admin", "showroom"], ledger: ["admin", "showroom"], issues: ["admin", "recondition"] };
+export const canWrite = (col) => WRITE[col].includes(session.role);
+export const canSee = (sec) => sec === "secTeam" ? session.role === "admin"
+  : sec === "secStock" ? session.role !== "showroom"
+  : sec === "secLedger" ? session.role !== "recondition" : true;

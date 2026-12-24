@@ -2,14 +2,14 @@ import { ITEMS_COLLECTION, PAGE_SIZE } from "./config.js";
 import { db } from "./firebase.js";
 import { compressImage, uploadToDrive } from "./drive-upload.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, startAfter, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { $, setMsg, session } from "./ui.js";
+import { $, setMsg, session, canWrite } from "./ui.js";
 
 let items = [];
 let lastDoc = null;
 let hasMore = false;
 let editingId = null;
 
-export const loadStock = () => loadItems(true);
+export const loadStock = () => { $("add-btn").hidden = !canWrite("items"); return loadItems(true); };
 export function resetStock() { items = []; $("list").replaceChildren(); closeForm(); }
 
 /* ---------- List ---------- */
@@ -72,7 +72,7 @@ function makeCard(item) {
   b.textContent = item.status;
   const actions = document.createElement("div");
   actions.className = "actions";
-  actions.append(
+  if (canWrite("items")) actions.append(
     button("Edit", "", () => openForm(item)),
     button(item.status === "sold" ? "Mark available" : "Mark sold", "", () => toggleStatus(item)),
     ...(session.role === "admin" ? [button("Delete", "btn danger", () => removeItem(item))] : [])
@@ -114,6 +114,8 @@ function openForm(item) {
     editingId = item.id;
     $("title").value = item.title;
     $("price").value = item.price;
+    $("buyPrice").value = item.buyPrice || "";
+    $("expense").value = item.expense || "";
     $("description").value = item.description || "";
     $("status").value = item.status;
     if (item.imageUrl) { $("preview").src = item.imageUrl; $("preview").hidden = false; }
@@ -141,7 +143,7 @@ $("item-form").addEventListener("submit", async (e) => {
 
   $("save").disabled = true;
   try {
-    const data = { title, price, description: $("description").value.trim(), status: $("status").value };
+    const data = { title, price, buyPrice: Number($("buyPrice").value) || 0, expense: Number($("expense").value) || 0, description: $("description").value.trim(), status: $("status").value };
     const file = $("photo").files[0];
     if (file) {
       setMsg($("msg"), "Compressing photo...", "loading");

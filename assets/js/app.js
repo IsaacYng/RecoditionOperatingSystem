@@ -2,7 +2,8 @@ import { APP_NAME, APP_FULL_NAME, BUSINESS_NAME, ROOT_ADMIN_UID } from "./config
 import { auth, db } from "./firebase.js";
 import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { $, setMsg, session } from "./ui.js";
+import { $, setMsg, session, ROLES, canSee } from "./ui.js";
+import { loadIssues, resetIssues } from "./issues.js";
 import { loadDashboard } from "./dashboard.js";
 import { loadStock, resetStock } from "./stock.js";
 import { loadExchange, resetExchange } from "./exchange.js";
@@ -18,6 +19,7 @@ const SECTIONS = {
   secStock: { title: "Stock", load: loadStock },
   secExchange: { title: "Exchange", load: loadExchange },
   secLedger: { title: "Ledger", load: loadLedger },
+  secIssues: { title: "Complaints", load: loadIssues },
   secTeam: { title: "Team", load: loadTeam }
 };
 
@@ -38,14 +40,15 @@ async function loadRole(user) {
   if (user.uid === ROOT_ADMIN_UID) return "admin";
   const snap = await getDoc(doc(db, "rms_staff", user.uid));
   if (!snap.exists() || snap.data().active === false) return null;
-  return snap.data().role === "admin" ? "admin" : "staff";
+  const r = snap.data().role;
+  return ROLES[r] ? r : "viewer"; // old "staff" accounts stay read-only until admin sets a role
 }
 
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
     session.role = null; session.root = false;
     $("login").hidden = false; $("app").hidden = true;
-    resetStock(); resetExchange(); resetLedger(); resetTeam(); closeDrawer();
+    resetStock(); resetExchange(); resetLedger(); resetTeam(); resetIssues(); closeDrawer();
     return;
   }
   let role = null;
@@ -57,8 +60,8 @@ onAuthStateChanged(auth, async (user) => {
   }
   session.role = role;
   session.root = user.uid === ROOT_ADMIN_UID;
-  $("nav-team").hidden = role !== "admin";
-  $("who").textContent = user.email + " (" + (role === "admin" ? "Admin" : "Staff") + ")";
+  document.querySelectorAll("[data-sec]").forEach((b) => (b.hidden = !canSee(b.dataset.sec)));
+  $("who").textContent = user.email + " (" + ROLES[role] + ")";
   $("login").hidden = true; $("app").hidden = false;
   show("secDashboard");
 });

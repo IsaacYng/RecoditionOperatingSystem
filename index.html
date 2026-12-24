@@ -43,6 +43,7 @@
         <button type="button" data-sec="secStock">Stock</button>
         <button type="button" data-sec="secExchange">Exchange</button>
         <button type="button" data-sec="secLedger">Ledger</button>
+        <button type="button" data-sec="secIssues">Complaints</button>
         <button type="button" id="nav-team" data-sec="secTeam" hidden>Team</button>
       </nav>
       <div class="who"><div id="who"></div><button id="logout" type="button">Log out</button></div>
@@ -65,7 +66,9 @@
           <h3 id="form-title">Add item</h3>
           <form id="item-form">
             <label>Title <input id="title" type="text" required maxlength="120"></label>
-            <label>Price (Rs.) <input id="price" type="number" min="0" step="any" required></label>
+            <label>Buy price (Rs.) <input id="buyPrice" type="number" min="0" step="any"></label>
+            <label>Repair / other cost (Rs.) <input id="expense" type="number" min="0" step="any"></label>
+            <label>Sale price (Rs.) <input id="price" type="number" min="0" step="any" required></label>
             <label>Description <textarea id="description" maxlength="500"></textarea></label>
             <label>Status <select id="status"><option value="available">Available</option><option value="sold">Sold</option></select></label>
             <label>Photo <input id="photo" type="file" accept="image/*"></label>
@@ -87,6 +90,10 @@
       <section id="secLedger" class="sec" hidden>
         <h2>Ledger</h2>
         <div id="ledger-root"></div>
+      </section>
+      <section id="secIssues" class="sec" hidden>
+        <h2>Complaints</h2>
+        <div id="issues-root"></div>
       </section>
       <section id="secTeam" class="sec" hidden>
         <h2>Team</h2>

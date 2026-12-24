@@ -1,15 +1,19 @@
 import { collection, getDocs, doc, setDoc, updateDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth, db, secondaryAuth } from "./firebase.js";
-import { h, btn, setMsg, session } from "./ui.js";
+import { h, btn, setMsg, session, ROLES } from "./ui.js";
 
 const msg = h("div", { class: "status", hidden: true });
 const list = h("div", { class: "panel" });
 const name = h("input", { type: "text", maxlength: 60, required: true });
 const email = h("input", { type: "email", required: true, autocomplete: "off" });
 const pass = h("input", { type: "password", minlength: 8, required: true, autocomplete: "new-password" });
-const adminOpt = h("option", { value: "admin" }, "Admin (can also delete and manage the team)");
-const role = h("select", {}, h("option", { value: "staff" }, "Staff (add and edit only)"), adminOpt);
+const roleSelect = (value) => {
+  const el = h("select", {}, Object.entries(ROLES).map(([v, l]) => h("option", { value: v, disabled: v === "admin" && !session.root }, l)));
+  el.value = ROLES[value] ? value : "viewer";
+  return el;
+};
+let role = h("select", {});
 const save = h("button", { class: "btn", type: "submit" }, "Create account");
 const form = h("form", { class: "panel" },
   h("h3", {}, "Add team member"),
@@ -47,6 +51,12 @@ function row(id, p) {
   const off = p.active === false, isAdmin = p.role === "admin";
   const acts = h("div", { class: "row-actions" });
   if (id !== auth.currentUser.uid && (session.root || !isAdmin)) {
+    const pick = roleSelect(p.role);
+    pick.addEventListener("change", async () => {
+      try { await updateDoc(doc(db, "rms_staff", id), { role: pick.value, updatedAt: serverTimestamp() }); await load(); }
+      catch (err) { setMsg(msg, "Could not change role: " + (err.code || err.message), "error"); }
+    });
+    acts.append(pick);
     acts.append(btn(off ? "Enable" : "Disable", "", async () => {
       try { await updateDoc(doc(db, "rms_staff", id), { active: off, updatedAt: serverTimestamp() }); await load(); }
       catch (err) { setMsg(msg, "Could not update: " + (err.code || err.message), "error"); }
@@ -57,12 +67,14 @@ function row(id, p) {
     catch (err) { setMsg(msg, "Could not send: " + (err.code || err.message), "error"); }
   }));
   return h("div", { class: "row" },
-    h("div", { class: "info" }, h("strong", {}, p.name || p.email), h("div", { class: "muted" }, p.email + " \u00b7 " + (isAdmin ? "Admin" : "Staff") + (off ? " \u00b7 disabled" : ""))),
+    h("div", { class: "info" }, h("strong", {}, p.name || p.email), h("div", { class: "muted" }, p.email + " \u00b7 " + (ROLES[p.role] || "Viewer") + (off ? " \u00b7 disabled" : ""))),
     acts);
 }
 
 async function load() {
-  adminOpt.disabled = !session.root;
+  const fresh = roleSelect("viewer");
+  role.replaceChildren(...fresh.children);
+  role.value = "viewer";
   try {
     const snap = await getDocs(query(collection(db, "rms_staff"), orderBy("createdAt", "desc")));
     list.replaceChildren(h("h3", {}, "Team (" + snap.size + ")"),

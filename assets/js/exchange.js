@@ -10,6 +10,10 @@ const crud = createCrud({
     { name: "regNo", label: "Registration no.", maxlength: 30, required: true },
     { name: "valuation", label: "Valuation (Rs.)", type: "number", min: 0, step: "any", required: true },
     { name: "blueBook", label: "Blue book", type: "select", options: [["received", "Received"], ["pending", "Pending / not received"]] }
+,
+    { name: "payment", label: "Payment from recondition", type: "select", options: [["pending", "Not received"], ["partial", "Partly received"], ["received", "Received"]] },
+    { name: "paidAmount", label: "Amount received (Rs.)", type: "number", min: 0, step: "any" },
+    { name: "paidDate", label: "Payment date", type: "date" }
   ],
   photo: { label: "Blue book photo (optional)", url: "blueBookImageUrl", id: "blueBookImageId" },
   searchKeys: ["brand", "modelName", "regNo", "makeYear"],
@@ -23,7 +27,8 @@ const crud = createCrud({
   row: (e) => [
     e.brand + " " + e.modelName + " (" + e.makeYear + ")",
     "Reg no: " + e.regNo + " \u00b7 Valuation: " + money(e.valuation),
-    "Blue book: " + (e.blueBook === "received" ? "Received" : "Pending")
+    "Blue book: " + (e.blueBook === "received" ? "Received" : "Pending"),
+    "Payment: " + ({ partial: "Partly received", received: "Received" }[e.payment] || "Not received") + " \u00b7 " + money(e.paidAmount) + (e.paidDate ? " on " + e.paidDate : "")
   ]
 });
 export const loadExchange = () => crud.load();

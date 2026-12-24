@@ -19,7 +19,7 @@ The Firebase web config is public by design; data is protected by Firestore rule
 
 ## Sections (V3)
 Drawer menu: Dashboard (counts), Team (admin only: create staff/admin accounts inside the app), Stock, Exchange (brand, model, make year, reg no, valuation, blue book), Ledger (add/edit entries + printable statement and CSV).
-Firestore collections: `items`, `exchange`, `ledger` plus `rms_staff` for the team (rules reference: `firebase/rms-rules.txt`).
+Firestore collections: `items`, `exchange`, `ledger` plus `rms_staff` for the team (rules reference: `firebase/firestore.rules`).
 
 ## Roadmap
 Payment links to stock, blue book tracking, documents, activity log, trash, backup.
