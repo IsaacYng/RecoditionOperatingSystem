@@ -16,3 +16,5 @@ export function h(tag, props = {}, ...kids) {
   return el;
 }
 export const btn = (label, cls, onclick) => h("button", { type: "button", class: cls || "", onclick }, label);
+/** Filled in after login: role is "admin" | "staff"; root is true for the main admin. */
+export const session = { role: null, root: false };

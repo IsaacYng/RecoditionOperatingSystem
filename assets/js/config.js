@@ -17,3 +17,6 @@ export const PAGE_SIZE = 12;
 
 // Apps Script web app URL. No secret is needed: uploads are authorised with the staff Firebase login.
 export const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbywrF4Z4SYonc5WyshzYplKgFFSdXLQqtQVNqpj0FEZLx3A7ydvulp8GM0P4Vq9QzDHiA/exec";
+
+// UID of the main admin (yonghangissac@gmail.com). Must match rmsRoot() in the Firestore rules. A UID is not a secret.
+export const ROOT_ADMIN_UID = "YRiDHgwcjOdfzttlmJOG4xbk6Qo2";

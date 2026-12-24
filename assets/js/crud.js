@@ -1,6 +1,6 @@
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { h, btn, setMsg } from "./ui.js";
+import { h, btn, setMsg, session } from "./ui.js";
 import { processPhoto } from "./drive-upload.js";
 
 /** Generic add / edit / delete / search list used by Exchange and Ledger. */
@@ -91,7 +91,8 @@ export function createCrud(cfg) {
     const info = h("div", { class: "info" }, h("strong", {}, t), lines.map((l) => h("div", { class: "muted" }, l)));
     const kids = [];
     if (cfg.photo && item[cfg.photo.url]) kids.push(h("img", { src: item[cfg.photo.url], alt: "", loading: "lazy" }));
-    kids.push(info, btn("Edit", "", () => openForm(item)), btn("Delete", "btn danger", () => remove(item)));
+    kids.push(info, btn("Edit", "", () => openForm(item)));
+    if (session.role === "admin") kids.push(btn("Delete", "btn danger", () => remove(item)));
     return h("div", { class: "row" }, kids);
   }
   function render() {

@@ -27,3 +27,8 @@ export async function testConnection() {
     return { ok: false, message: `Connection failed: ${err && err.code ? err.code : err}` };
   }
 }
+
+/** Second Firebase app, used only to create team accounts without signing the admin out. */
+export function secondaryAuth() {
+  return getAuth(initializeApp(firebaseConfig, "secondary-" + Date.now()));
+}

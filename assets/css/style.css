@@ -106,3 +106,4 @@ table.stmt tr.tot td{font-weight:700;border-top:2px solid var(--text)}
   #stmtOut,#stmtOut *{visibility:visible}
   #stmtOut{position:absolute;left:0;top:0;width:100%}
 }
+.row-actions{display:flex;gap:6px;flex-wrap:wrap}

@@ -1,4 +1,4 @@
-# RMS V2 - Recondition Management System
+# RMS V3 - Recondition Management System
 
 Bikers Phidim / Malik Recondition. Plain HTML, CSS and JavaScript (ES modules) with Firebase (Auth + Firestore) and Google Drive for photos through a Google Apps Script bridge. No build step.
 
@@ -17,9 +17,9 @@ Bikers Phidim / Malik Recondition. Plain HTML, CSS and JavaScript (ES modules) w
 ## Security note
 The Firebase web config is public by design; data is protected by Firestore rules. The repository holds no secrets, so it is safe to keep public (GitHub Pages is free for public repos). Photos are stored in Drive as "anyone with the link", so treat photo links as public.
 
-## Sections (V2)
-Drawer menu: Dashboard (counts), Stock, Exchange (brand, model, make year, reg no, valuation, blue book), Ledger (add/edit entries + printable statement and CSV).
-Firestore collections: `items`, `exchange`, `ledger` (rules: see `firebase/rms-rules-blocks.txt`).
+## Sections (V3)
+Drawer menu: Dashboard (counts), Team (admin only: create staff/admin accounts inside the app), Stock, Exchange (brand, model, make year, reg no, valuation, blue book), Ledger (add/edit entries + printable statement and CSV).
+Firestore collections: `items`, `exchange`, `ledger` plus `rms_staff` for the team (rules reference: `firebase/rms-rules.txt`).
 
 ## Roadmap
 Payment links to stock, blue book tracking, documents, activity log, trash, backup.

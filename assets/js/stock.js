@@ -2,7 +2,7 @@ import { ITEMS_COLLECTION, PAGE_SIZE } from "./config.js";
 import { db } from "./firebase.js";
 import { compressImage, uploadToDrive } from "./drive-upload.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, startAfter, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { $, setMsg } from "./ui.js";
+import { $, setMsg, session } from "./ui.js";
 
 let items = [];
 let lastDoc = null;
@@ -75,7 +75,7 @@ function makeCard(item) {
   actions.append(
     button("Edit", "", () => openForm(item)),
     button(item.status === "sold" ? "Mark available" : "Mark sold", "", () => toggleStatus(item)),
-    button("Delete", "btn danger", () => removeItem(item))
+    ...(session.role === "admin" ? [button("Delete", "btn danger", () => removeItem(item))] : [])
   );
   body.append(h, p, d, b, actions);
   card.appendChild(body);

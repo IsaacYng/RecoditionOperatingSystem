@@ -1,0 +1,19 @@
+// RMS part of the Firestore rules. Paste inside "match /databases/{database}/documents { ... }".
+// Full file (with Diamond Counter rules) was given in chat. This is a reference copy only: the website never reads it.
+
+function rmsRoot() { return request.auth != null && request.auth.uid == "YRiDHgwcjOdfzttlmJOG4xbk6Qo2"; }
+function rmsMember() {
+  return request.auth != null
+    && exists(/databases/$(database)/documents/rms_staff/$(request.auth.uid))
+    && get(/databases/$(database)/documents/rms_staff/$(request.auth.uid)).data.get('active', true) != false;
+}
+function rmsAdmin() {
+  return rmsRoot() || (rmsMember()
+    && get(/databases/$(database)/documents/rms_staff/$(request.auth.uid)).data.get('role', 'staff') == 'admin');
+}
+function rmsStaff() { return rmsRoot() || rmsMember(); }
+
+match /rms_staff/{uid} { ... }   // team accounts: only admins write; root admin only for admin-role records
+match /items/{id} { ... }        // stock
+match /exchange/{id} { ... }
+match /ledger/{id} { ... }
