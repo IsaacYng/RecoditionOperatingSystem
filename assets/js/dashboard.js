@@ -9,12 +9,19 @@ export async function loadDashboard() {
   const box = $("dash-stats");
   box.replaceChildren(h("div", { class: "muted" }, "Loading..."));
   try {
-    const out = [stat("Exchange records", await count("exchange")),
-      stat("Payments not complete", (await count("exchange")) - (await count("exchange", where("payment", "==", "received")))),
-      stat("Open complaints", await count("issues", where("status", "==", "open")))];
-    if (canSee("secLedger")) out.push(stat("Ledger entries", await count("ledger")));
-    if (canSee("secStock")) {
-      const all = (await getDocs(collection(db, "items"))).docs.map((d) => d.data());
+    const none = Promise.resolve(null);
+    const [exN, paid, followN, openN, ledgerN, items] = await Promise.all([
+      count("exchange"),
+      count("exchange", where("payment", "==", "received")),
+      count("exchange", where("followUpDate", ">", ""), where("followUpDate", "<=", new Date().toLocaleDateString("en-CA"))),
+      count("issues", where("status", "==", "open")),
+      canSee("secLedger") ? count("ledger") : none,
+      canSee("secStock") ? getDocs(collection(db, "items")) : none
+    ]);
+    const out = [stat("Exchange records", exN), stat("Payments not complete", exN - paid), stat("Follow-ups due", followN), stat("Open complaints", openN)];
+    if (ledgerN !== null) out.push(stat("Ledger entries", ledgerN));
+    if (items) {
+      const all = items.docs.map((d) => d.data());
       const cost = (i) => (i.buyPrice || 0) + (i.expense || 0);
       const held = all.filter((i) => i.status !== "sold");
       const sold = all.filter((i) => i.status === "sold" && i.buyPrice > 0);

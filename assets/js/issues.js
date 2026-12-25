@@ -1,65 +1,98 @@
-import { collection, addDoc, updateDoc, doc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db, auth } from "./firebase.js";
-import { h, btn, setMsg, session, canWrite } from "./ui.js";
+import { h, btn, setMsg, session, canWrite, table, showPhoto } from "./ui.js";
 import { processPhoto } from "./drive-upload.js";
 
 const msg = h("div", { class: "status", hidden: true });
 const list = h("div");
 const bike = h("select", { required: true });
-const text = h("textarea", { maxlength: 500, required: true });
+const topic = h("input", { maxlength: 80, required: true, placeholder: "e.g. Tyre missing" });
+const text = h("textarea", { maxlength: 500, required: true, placeholder: "What happened?" });
 const proof = h("input", { type: "file", accept: "image/*" });
-const send = h("button", { class: "btn", type: "submit" }, "Send complaint");
-const form = h("form", { class: "panel", hidden: true }, h("h3", {}, "New complaint"),
-  h("label", {}, "Exchange bike", bike), h("label", {}, "Problem (e.g. tyre missing)", text),
-  h("label", {}, "Proof photo (optional)", proof), h("p", {}, send));
+const preview = h("img", { class: "preview", alt: "Evidence", hidden: true });
+const title = h("h3", {});
+const send = h("button", { class: "btn", type: "submit" }, "Submit");
+const formMsg = h("div", { class: "status", hidden: true });
+let editing = null, mode = "new";
+const close = () => { form.hidden = true; form.reset(); preview.hidden = true; editing = null; setMsg(formMsg, ""); };
+const form = h("form", { class: "panel modal", hidden: true }, title,
+  h("label", {}, "Exchange bike", bike), h("label", {}, "Topic", topic), h("label", {}, "Description", text),
+  h("label", {}, "Evidence photo", proof), preview, formMsg, h("p", {}, send, " ", btn("Cancel", "", close)));
+const addBtn = btn("+ New complaint", "btn", () => open(null, "new"));
+
+function open(c, m) {
+  close(); editing = c; mode = m; form.hidden = false;
+  title.textContent = { new: "New complaint", edit: "Edit complaint", resubmit: "Resubmit complaint" }[m];
+  if (!c) return;
+  if (![...bike.options].some((o) => o.value === c.bikeId)) bike.append(h("option", { value: c.bikeId }, c.bikeName));
+  bike.value = c.bikeId; topic.value = c.topic || ""; text.value = c.text;
+  if (c.proofUrl) { preview.src = c.proofUrl; preview.hidden = false; }
+}
+proof.addEventListener("change", () => {
+  if (proof.files[0]) { preview.src = URL.createObjectURL(proof.files[0]); preview.hidden = false; }
+});
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!bike.value || !text.value.trim()) return setMsg(msg, "Choose a bike and write the problem.", "error");
+  if (!bike.value || !topic.value.trim() || !text.value.trim()) return setMsg(formMsg, "Fill bike, topic and description.", "error");
   send.disabled = true;
   try {
-    const up = proof.files[0] ? await processPhoto(proof.files[0], (t) => setMsg(msg, t, "loading")) : null;
-    await addDoc(collection(db, "issues"), {
-      bikeId: bike.value, bikeName: bike.selectedOptions[0].textContent, text: text.value.trim(),
-      proofUrl: up ? up.imageUrl : "", status: "open", reply: "", by: auth.currentUser.uid, createdAt: serverTimestamp()
-    });
-    form.reset();
+    const up = proof.files[0] ? await processPhoto(proof.files[0], (t) => setMsg(formMsg, t, "loading")) : null;
+    const data = {
+      bikeId: bike.value, bikeName: bike.selectedOptions[0].textContent, topic: topic.value.trim(), text: text.value.trim(),
+      proofUrl: up ? up.imageUrl : editing?.proofUrl || "", updatedAt: serverTimestamp()
+    };
+    if (mode === "resubmit") data.status = "open";
+    if (editing) await updateDoc(doc(db, "issues", editing.id), data);
+    else await addDoc(collection(db, "issues"), { ...data, status: "open", reply: "", by: auth.currentUser.uid, createdAt: serverTimestamp() });
+    close();
     await loadIssues();
-    setMsg(msg, "Complaint sent to showroom.", "ok");
-  } catch (err) { setMsg(msg, "Could not send: " + (err.code || err.message), "error"); }
+    setMsg(msg, "Saved.", "ok");
+  } catch (err) { setMsg(formMsg, "Could not save: " + (err.code || err.message), "error"); }
   finally { send.disabled = false; }
 });
 
-async function decide(id, status) {
-  const reply = prompt("Reply (optional):", "");
-  if (reply === null) return;
-  try {
-    await updateDoc(doc(db, "issues", id), { status, reply: reply.trim(), updatedAt: serverTimestamp() });
-    await loadIssues();
-  } catch (err) { setMsg(msg, "Could not update: " + (err.code || err.message), "error"); }
+async function change(id, status, askReply) {
+  const data = { status, updatedAt: serverTimestamp() };
+  if (askReply) {
+    const reply = prompt("Reply (optional):", "");
+    if (reply === null) return;
+    data.reply = reply.trim();
+  }
+  try { await updateDoc(doc(db, "issues", id), data); await loadIssues(); }
+  catch (err) { setMsg(msg, "Could not update: " + (err.code || err.message), "error"); }
+}
+async function remove(id) {
+  if (!confirm("Delete this complaint? This cannot be undone.")) return;
+  try { await deleteDoc(doc(db, "issues", id)); await loadIssues(); }
+  catch (err) { setMsg(msg, "Could not delete: " + (err.code || err.message), "error"); }
 }
 
-function row(id, c) {
-  const info = h("div", { class: "info" }, h("strong", {}, c.bikeName), h("div", {}, c.text),
-    h("div", { class: "muted" }, "Status: " + c.status + (c.reply ? " \u00b7 Showroom: " + c.reply : "")),
-    c.proofUrl ? h("a", { href: c.proofUrl, target: "_blank", rel: "noopener" }, "View proof") : "");
-  const acts = c.status === "open" && ["admin", "showroom"].includes(session.role)
-    ? [btn("Approve", "btn", () => decide(id, "approved")), btn("Reject", "", () => decide(id, "rejected"))] : [];
-  return h("div", { class: "row" }, info, acts);
+function actions(c) {
+  const admin = session.role === "admin", a = [];
+  const mine = admin || (session.role === "recondition" && c.by === auth.currentUser.uid);
+  if (c.proofUrl) a.push(["View proof", () => showPhoto(c.proofUrl)]);
+  if (c.status === "open" && (admin || session.role === "showroom"))
+    a.push(["Approve", () => change(c.id, "approved", true)], ["Reject", () => change(c.id, "rejected", true)]);
+  if (mine && c.status === "approved") a.push(["Mark solved", () => change(c.id, "solved")]);
+  if (mine && ["approved", "rejected"].includes(c.status)) a.push(["Resubmit", () => open(c, "resubmit")]);
+  if (admin) a.push(["Edit", () => open(c, "edit")], ["Delete", () => remove(c.id), true]);
+  return a;
 }
+const cols = [["Topic", (c) => c.topic], ["Bike", (c) => c.bikeName], ["Status", (c) => h("span", { class: "badge " + c.status }, c.status)], ["Description", (c) => c.text], ["Showroom reply", (c) => c.reply]];
 
 export async function loadIssues() {
-  form.hidden = !canWrite("issues");
+  addBtn.hidden = !canWrite("issues");
   setMsg(msg, "");
   const get = (col) => getDocs(query(collection(db, col), orderBy("createdAt", "desc"), limit(300)));
   try {
-    if (!form.hidden) {
+    if (canWrite("issues")) {
       const ex = await get("exchange");
       bike.replaceChildren(...ex.docs.map((d) => h("option", { value: d.id }, d.data().brand + " " + d.data().modelName + " - " + d.data().regNo)));
     }
     const snap = await get("issues");
-    list.replaceChildren(...(snap.size ? snap.docs.map((d) => row(d.id, d.data())) : [h("div", { class: "muted" }, "No complaints yet.")]));
+    list.replaceChildren(table(cols, snap.docs.map((d) => ({ id: d.id, ...d.data() })), actions, "secIssues", "No complaints yet."));
   } catch (err) { setMsg(msg, "Could not load: " + (err.code || err.message), "error"); }
 }
-document.getElementById("issues-root").append(form, msg, list);
-export const resetIssues = () => { list.replaceChildren(); form.reset(); setMsg(msg, ""); };
+document.getElementById("issues-root").append(h("div", { class: "toolbar" }, addBtn), form, msg, list);
+export const resetIssues = () => { list.replaceChildren(); close(); setMsg(msg, ""); };

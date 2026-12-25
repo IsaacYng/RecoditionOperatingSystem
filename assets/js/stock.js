@@ -2,7 +2,7 @@ import { ITEMS_COLLECTION, PAGE_SIZE } from "./config.js";
 import { db } from "./firebase.js";
 import { compressImage, uploadToDrive } from "./drive-upload.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, startAfter, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { $, setMsg, session, canWrite } from "./ui.js";
+import { $, setMsg, session, canWrite, table, showPhoto, money, h } from "./ui.js";
 
 let items = [];
 let lastDoc = null;
@@ -33,67 +33,39 @@ async function loadItems(reset) {
   }
 }
 
-function button(label, cls, handler) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = label;
-  if (cls) b.className = cls;
-  b.addEventListener("click", handler);
-  return b;
-}
-
-function makeCard(item) {
-  const card = document.createElement("article");
-  card.className = "card";
-  if (item.imageUrl) {
-    const img = document.createElement("img");
-    img.src = item.imageUrl;
-    img.alt = item.title;
-    img.loading = "lazy";
-    card.appendChild(img);
-  } else {
-    const ph = document.createElement("div");
-    ph.className = "noimg";
-    ph.textContent = "No photo";
-    card.appendChild(ph);
-  }
-  const body = document.createElement("div");
-  body.className = "body";
-  const h = document.createElement("h3");
-  h.textContent = item.title;
-  const p = document.createElement("div");
-  p.className = "price";
-  p.textContent = "Rs. " + Number(item.price).toLocaleString();
-  const d = document.createElement("div");
-  d.className = "desc";
-  d.textContent = item.description || "";
-  const b = document.createElement("span");
-  b.className = "badge " + item.status;
-  b.textContent = item.status;
-  const actions = document.createElement("div");
-  actions.className = "actions";
-  if (canWrite("items")) actions.append(
-    button("Edit", "", () => openForm(item)),
-    button(item.status === "sold" ? "Mark available" : "Mark sold", "", () => toggleStatus(item)),
-    ...(session.role === "admin" ? [button("Delete", "btn danger", () => removeItem(item))] : [])
-  );
-  body.append(h, p, d, b, actions);
-  card.appendChild(body);
-  return card;
-}
-
 function render() {
   const term = $("search").value.trim().toLowerCase();
   const status = $("filter").value;
-  const shown = items.filter((i) =>
-    (status === "all" || i.status === status) &&
-    (!term || (i.title + " " + (i.description || "")).toLowerCase().includes(term))
-  );
-  $("list").replaceChildren(...shown.map(makeCard));
-  $("count").textContent = items.length
-    ? "Showing " + shown.length + " of " + items.length + " loaded item(s)"
-    : "No items yet. Tap \"+ Add item\" to create one.";
+  const shown = items.filter((i) => (status === "all" || i.status === status) && (!term || (i.title + " " + (i.description || "")).toLowerCase().includes(term)));
+  $("list").replaceChildren(table(
+    [["Title", (i) => i.title], ["Buy", (i) => money(i.buyPrice || 0)], ["Cost", (i) => money(i.expense || 0)], ["Sale", (i) => money(i.price || 0)], ["Status", (i) => h("span", { class: "badge " + i.status }, i.status)], ["Description", (i) => i.description]],
+    shown, (i) => [
+      ...(i.imageUrl ? [["View photo", () => showPhoto(i.imageUrl)]] : []),
+      ...(canWrite("items") ? [["Edit", () => openForm(i)], [i.status === "sold" ? "Mark available" : "Mark sold", () => toggleStatus(i)]] : []),
+      ...(session.role === "admin" ? [["Delete", () => removeItem(i), true]] : [])
+    ], "secStock", "No other stock items."));
+  $("count").textContent = items.length ? "Showing " + shown.length + " of " + items.length : "";
   $("more").hidden = !hasMore;
+  loadTotal();
+}
+
+async function loadTotal() {
+  const get = async (col) => (await getDocs(collection(db, col))).docs.map((d) => ({ id: d.id, col, ...d.data() }));
+  try {
+    const [ex, own, other] = await Promise.all([get("exchange"), get("own"), get(ITEMS_COLLECTION)]);
+    const rows = [...ex, ...own].filter((b) => !b.sold);
+    const n = rows.length + other.filter((i) => i.status !== "sold").length;
+    $("total-stock").replaceChildren(h("h3", {}, "Total stock: " + n + " (Exchange " + ex.filter((b) => !b.sold).length + ", Own " + own.filter((b) => !b.sold).length + ", Other " + (n - rows.length) + ")"),
+      table([["Source", (b) => b.col === "own" ? "Own" : "Showroom exchange"], ["Bike", (b) => b.brand + " " + b.modelName], ["Year", (b) => b.makeYear], ["Reg no", (b) => b.regNo], ["Value", (b) => money(b.col === "own" ? b.valuation || 0 : b.total ?? b.valuation ?? 0)]],
+        rows, (b) => [
+          ...(b.blueBookUrl ? [["View blue book", () => showPhoto(b.blueBookUrl)]] : []),
+          ...(canWrite("items") ? [["Mark sold", async () => {
+            if (!confirm("Mark " + b.regNo + " as sold?")) return;
+            try { await updateDoc(doc(db, b.col, b.id), { sold: true, updatedAt: serverTimestamp() }); loadTotal(); }
+            catch (err) { setMsg($("msg"), "Could not update: " + (err.code || err.message), "error"); }
+          }]] : [])
+        ], "secStock", "No bikes in stock."));
+  } catch (err) { $("total-stock").textContent = "Could not load total stock: " + (err.code || err.message); }
 }
 $("search").addEventListener("input", render);
 $("filter").addEventListener("change", render);

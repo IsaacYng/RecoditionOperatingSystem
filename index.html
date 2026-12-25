@@ -7,6 +7,7 @@
   <title>RMS - Recondition Management System</title>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 </head>
 <body>
   <section id="login" class="login-wrap" hidden>
@@ -41,9 +42,12 @@
       <nav>
         <button type="button" data-sec="secDashboard">Dashboard</button>
         <button type="button" data-sec="secStock">Stock</button>
+        <button type="button" data-sec="secOwn">Own Stock</button>
         <button type="button" data-sec="secExchange">Exchange</button>
         <button type="button" data-sec="secLedger">Ledger</button>
         <button type="button" data-sec="secIssues">Complaints</button>
+        <button type="button" data-sec="secFollow">Follow-up</button>
+        <button type="button" data-sec="secReports">Reports</button>
         <button type="button" id="nav-team" data-sec="secTeam" hidden>Team</button>
       </nav>
       <div class="who"><div id="who"></div><button id="logout" type="button">Log out</button></div>
@@ -57,12 +61,14 @@
 
       <section id="secStock" class="sec" hidden>
         <h2>Stock</h2>
+        <div id="total-stock"></div>
+        <h3>Other stock</h3>
         <div class="toolbar">
           <input id="search" type="search" placeholder="Search items...">
           <select id="filter"><option value="all">All</option><option value="available">Available</option><option value="sold">Sold</option></select>
           <button id="add-btn" class="btn" type="button">+ Add item</button>
         </div>
-        <div id="form-panel" class="panel" hidden>
+        <div id="form-panel" class="panel modal" hidden>
           <h3 id="form-title">Add item</h3>
           <form id="item-form">
             <label>Title <input id="title" type="text" required maxlength="120"></label>
@@ -78,8 +84,13 @@
         </div>
         <div id="msg" class="status" hidden></div>
         <div id="count" class="count"></div>
-        <div id="list" class="grid"></div>
+        <div id="list"></div>
         <div class="center"><button id="more" class="btn" type="button" hidden>Load more</button></div>
+      </section>
+
+      <section id="secOwn" class="sec" hidden>
+        <h2>Own Stock</h2>
+        <div id="own-root"></div>
       </section>
 
       <section id="secExchange" class="sec" hidden>
@@ -94,6 +105,14 @@
       <section id="secIssues" class="sec" hidden>
         <h2>Complaints</h2>
         <div id="issues-root"></div>
+      </section>
+      <section id="secFollow" class="sec" hidden>
+        <h2>Follow-up</h2>
+        <div id="follow-root"></div>
+      </section>
+      <section id="secReports" class="sec" hidden>
+        <h2>Reports</h2>
+        <div id="report-root"></div>
       </section>
       <section id="secTeam" class="sec" hidden>
         <h2>Team</h2>

@@ -1,9 +1,14 @@
 import { APP_NAME, APP_FULL_NAME, BUSINESS_NAME, ROOT_ADMIN_UID } from "./config.js";
-import { auth, db } from "./firebase.js";
+import { auth, db, clearCache } from "./firebase.js";
 import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { $, setMsg, session, ROLES, canSee } from "./ui.js";
+import { $, setMsg, session, ROLES, canSee, icon } from "./ui.js";
 import { loadIssues, resetIssues } from "./issues.js";
+import { loadFollow, loadReports, watchIssues, stopWatch } from "./tools.js";
+import { loadOwn, resetOwn } from "./own.js";
+import "./dropdown.js";
+import { startLive, stopLive } from "./live.js";
+import { disconnectDos } from "./models.js";
 import { loadDashboard } from "./dashboard.js";
 import { loadStock, resetStock } from "./stock.js";
 import { loadExchange, resetExchange } from "./exchange.js";
@@ -17,9 +22,12 @@ document.querySelectorAll("[data-business]").forEach((el) => (el.textContent = B
 const SECTIONS = {
   secDashboard: { title: "Dashboard", load: loadDashboard },
   secStock: { title: "Stock", load: loadStock },
+  secOwn: { title: "Own Stock", load: loadOwn },
   secExchange: { title: "Exchange", load: loadExchange },
   secLedger: { title: "Ledger", load: loadLedger },
   secIssues: { title: "Complaints", load: loadIssues },
+  secFollow: { title: "Follow-up", load: loadFollow },
+  secReports: { title: "Reports", load: loadReports },
   secTeam: { title: "Team", load: loadTeam }
 };
 
@@ -31,6 +39,7 @@ function show(id) {
   closeDrawer();
   SECTIONS[id].load();
 }
+document.querySelectorAll("[data-sec]").forEach((b) => b.prepend(icon(b.dataset.sec)));
 document.querySelectorAll("[data-sec]").forEach((b) => b.addEventListener("click", () => show(b.dataset.sec)));
 $("menu-btn").addEventListener("click", () => { $("drawer").classList.add("open"); $("scrim").hidden = false; });
 $("scrim").addEventListener("click", closeDrawer);
@@ -48,7 +57,7 @@ onAuthStateChanged(auth, async (user) => {
   if (!user) {
     session.role = null; session.root = false;
     $("login").hidden = false; $("app").hidden = true;
-    resetStock(); resetExchange(); resetLedger(); resetTeam(); resetIssues(); closeDrawer();
+    resetStock(); resetExchange(); resetLedger(); resetTeam(); resetIssues(); resetOwn(); stopWatch(); stopLive(); disconnectDos(); closeDrawer();
     return;
   }
   let role = null;
@@ -64,6 +73,8 @@ onAuthStateChanged(auth, async (user) => {
   $("who").textContent = user.email + " (" + ROLES[role] + ")";
   $("login").hidden = true; $("app").hidden = false;
   show("secDashboard");
+  watchIssues();
+  startLive(() => { const open = Object.keys(SECTIONS).find((k) => !$(k).hidden); if (open) SECTIONS[open].load(); });
 });
 
 $("login-form").addEventListener("submit", async (e) => {
@@ -81,4 +92,9 @@ $("forgot").addEventListener("click", async () => {
   try { await sendPasswordResetEmail(auth, email); setMsg($("login-msg"), "Password reset email sent. Check your inbox.", "ok"); }
   catch (err) { setMsg($("login-msg"), "Could not send reset email: " + (err.code || err.message), "error"); }
 });
-$("logout").addEventListener("click", () => signOut(auth));
+$("logout").addEventListener("click", async () => {
+  await disconnectDos();
+  await signOut(auth);
+  await clearCache();
+  location.reload();
+});

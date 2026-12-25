@@ -1,8 +1,13 @@
 import { createCrud } from "./crud.js";
-import { h, btn, money } from "./ui.js";
+import { h, btn, money, table, canWrite } from "./ui.js";
+import { db } from "./firebase.js";
+import { collection, doc, getDocs, writeBatch, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { BUSINESS_NAME } from "./config.js";
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const PARTY = "Malik Recondition";
+let exchanges = [];
+const totalOf = (e) => e.total ?? e.valuation ?? 0;
 const partyList = h("datalist", { id: "party-list" });
 
 const crud = createCrud({
@@ -17,13 +22,24 @@ const crud = createCrud({
   searchKeys: ["party", "note", "date"],
   defaults: () => ({ date: today() }),
   validate: (d) => (!d.date ? "Date is required." : !d.party ? "Party name is required." : !(d.amount > 0) ? "Amount must be more than 0." : null),
-  row: (e) => [e.party + " \u00b7 " + (e.type === "credit" ? "Cr " : "Dr ") + money(e.amount), e.date + (e.note ? " \u00b7 " + e.note : "")],
+  cols: [["Date", (e) => e.date], ["Party", (e) => e.party], ["Debit", (e) => e.type === "debit" ? money(e.amount) : ""], ["Credit", (e) => e.type === "credit" ? money(e.amount) : ""], ["Note", (e) => e.note]],
+  remove: async (e) => {
+    const b = writeBatch(db);
+    b.delete(doc(db, "ledger", e.id));
+    const x = exchanges.find((i) => i.id === e.exchangeId);
+    if (x) {
+      const paid = Math.max((x.paidAmount || 0) - e.amount, 0);
+      b.update(doc(db, "exchange", x.id), { paidAmount: paid, payment: paid <= 0 ? "pending" : paid >= totalOf(x) ? "received" : "partial", updatedAt: serverTimestamp() });
+    }
+    await b.commit();
+    setTimeout(loadSettle);
+  },
   onChange: (items) => partyList.replaceChildren(...[...new Set(items.map((i) => i.party))].sort().map((p) => h("option", { value: p })))
 });
 
 /* ---------- Statement ---------- */
 let last = null;
-const pIn = h("input", { type: "text", placeholder: "Party name", list: "party-list" });
+const pIn = h("input", { type: "text", value: PARTY, placeholder: "Party name", list: "party-list" });
 const fromIn = h("input", { type: "date" });
 const toIn = h("input", { type: "date" });
 const out = h("div", { id: "stmtOut" });
@@ -35,7 +51,14 @@ function generate() {
   const party = pIn.value.trim();
   if (!party) return out.replaceChildren(h("div", { class: "status error" }, "Enter a party name."));
   const from = fromIn.value, to = toIn.value;
-  const all = crud.getItems()
+  const virtual = exchanges.flatMap((x) => {
+    const note = x.brand + " " + x.modelName + " " + x.regNo, date = x.createdAt?.toDate().toLocaleDateString("en-CA") || today();
+    const linked = crud.getItems().filter((i) => i.exchangeId === x.id).reduce((s, i) => s + i.amount, 0);
+    const rest = (x.paidAmount || 0) - linked;
+    return [{ party: PARTY, type: "debit", amount: totalOf(x), date, note: "Exchange: " + note },
+      ...(rest > 0 ? [{ party: PARTY, type: "credit", amount: rest, date: x.paidDate || date, note: "Paid: " + note }] : [])];
+  });
+  const all = [...crud.getItems(), ...virtual]
     .filter((e) => e.party.toLowerCase() === party.toLowerCase())
     .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
   if (!all.length) { acts.hidden = true; return out.replaceChildren(h("div", { class: "status error" }, "No entries found for this party.")); }
@@ -78,11 +101,47 @@ function downloadCsv() {
   document.body.append(a); a.click(); a.remove();
 }
 
-document.getElementById("ledger-root").append(
-  h("div", { class: "panel" }, h("h3", {}, "Statement"), partyList,
-    h("label", {}, "Party", pIn), h("label", {}, "From (optional)", fromIn), h("label", {}, "To (optional)", toIn),
-    h("p", {}, btn("Generate statement", "btn", generate)), acts, out)
-);
+/* ---------- Exchange settlement ---------- */
+const settleBox = h("div"), payMsg = h("div", { class: "status", hidden: true });
+let paying = null;
+const amt = h("input", { type: "number", min: 1, step: "any", required: true }), when = h("input", { type: "date", required: true }), memo = h("input", { maxlength: 100 });
+const payTitle = h("h3", {}), saveBtn = h("button", { class: "btn", type: "submit" }, "Save payment");
+const payForm = h("form", { class: "panel modal", hidden: true }, payTitle, h("label", {}, "Amount (Rs.)", amt), h("label", {}, "Date", when), h("label", {}, "Note", memo),
+  payMsg, h("p", {}, saveBtn, btn("Cancel", "", () => (payForm.hidden = true))));
+const baki = (x) => Math.max(totalOf(x) - (x.paidAmount || 0), 0);
 
-export const loadLedger = () => crud.load();
+function pay(x) {
+  paying = x; payForm.reset(); payForm.hidden = false; payMsg.hidden = true;
+  payTitle.textContent = "Payment: " + x.regNo; amt.value = baki(x); amt.max = baki(x); when.value = today();
+}
+payForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const n = Number(amt.value), x = paying;
+  saveBtn.disabled = true;
+  try {
+    const b = writeBatch(db);
+    b.update(doc(db, "exchange", x.id), { paidAmount: increment(n), payment: n >= baki(x) ? "received" : "partial", paidDate: when.value, updatedAt: serverTimestamp() });
+    b.set(doc(collection(db, "ledger")), { date: when.value, party: PARTY, type: "credit", amount: n, note: memo.value.trim() || "Settlement " + x.regNo, exchangeId: x.id, createdAt: serverTimestamp() });
+    await b.commit();
+    payForm.hidden = true;
+    await loadLedger();
+  } catch (err) { payMsg.textContent = "Could not save: " + (err.code || err.message); payMsg.className = "status error"; payMsg.hidden = false; }
+  finally { saveBtn.disabled = false; }
+});
+
+async function loadSettle() {
+  exchanges = (await getDocs(collection(db, "exchange"))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  settleBox.replaceChildren(h("h3", {}, "Exchange settlement \u00b7 Baki " + money(exchanges.reduce((s, x) => s + baki(x), 0))),
+    table([["Bike", (x) => x.brand + " " + x.modelName], ["Reg no", (x) => x.regNo], ["Customer", (x) => x.customerName], ["Total", (x) => money(totalOf(x))], ["Paid", (x) => money(x.paidAmount || 0)], ["Balance", (x) => baki(x) ? money(baki(x)) : "Settled"]],
+      exchanges, (x) => canWrite("ledger") && baki(x) ? [["Add payment", () => pay(x)]] : [], "secExchange", "No exchange to settle yet."));
+}
+
+const stmt = h("div", { class: "panel modal", hidden: true }, h("h3", {}, "Statement"),
+  h("label", {}, "Party", pIn), h("label", {}, "From (optional)", fromIn), h("label", {}, "To (optional)", toIn),
+  h("p", {}, btn("Generate", "btn", generate), btn("Close", "", () => (stmt.hidden = true))), acts, out);
+const root = document.getElementById("ledger-root");
+root.prepend(h("p", {}, btn("Statement", "btn", () => { out.replaceChildren(); acts.hidden = true; stmt.hidden = false; })), settleBox);
+root.append(partyList, stmt, payForm);
+
+export const loadLedger = async () => { await crud.load(); try { await loadSettle(); } catch (err) { settleBox.textContent = "Could not load exchange: " + (err.code || err.message); } };
 export const resetLedger = () => crud.reset();

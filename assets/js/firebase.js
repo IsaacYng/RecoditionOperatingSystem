@@ -1,12 +1,12 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {
-  getFirestore, collection, getDocs, query, limit
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence, collection, getDocs, query, limit
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { firebaseConfig, ITEMS_COLLECTION } from "./config.js";
 
 export const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
+export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 export const auth = getAuth(app);
 
 /**
@@ -31,4 +31,9 @@ export async function testConnection() {
 /** Second Firebase app, used only to create team accounts without signing the admin out. */
 export function secondaryAuth() {
   return getAuth(initializeApp(firebaseConfig, "secondary-" + Date.now()));
+}
+
+// Removes the saved copy from this device at logout (shared phones)
+export async function clearCache() {
+  try { await terminate(db); await clearIndexedDbPersistence(db); } catch (e) { /* another tab is open */ }
 }

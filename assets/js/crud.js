@@ -1,6 +1,6 @@
-import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { h, btn, setMsg, session, canWrite } from "./ui.js";
+import { h, btn, setMsg, session, canWrite, table, showPhoto } from "./ui.js";
 import { processPhoto } from "./drive-upload.js";
 
 /** Generic add / edit / delete / search list used by Exchange and Ledger. */
@@ -13,7 +13,7 @@ export function createCrud(cfg) {
   const count = h("div", { class: "count" });
   const list = h("div");
   const title = h("h3", {});
-  const form = h("form", { class: "panel", hidden: true }, title);
+  const form = h("form", { class: "panel modal", hidden: true }, title);
 
   cfg.fields.forEach((f) => {
     let input;
@@ -21,7 +21,11 @@ export function createCrud(cfg) {
     else if (f.type === "textarea") input = h("textarea", { maxlength: 300 });
     else input = h("input", { type: f.type || "text", step: f.step, min: f.min, max: f.max, maxlength: f.maxlength, list: f.list, required: f.required });
     inputs[f.name] = input;
-    form.append(h("label", {}, f.label + (f.required ? " *" : ""), input));
+    input.dataset.key = f.name;
+    if (f.compute) input.readOnly = true;
+    if (f.section) form.append(h("h4", {}, f.section));
+    f.wrap = h("label", {}, f.label + (f.required ? " *" : ""), input);
+    form.append(f.wrap);
   });
 
   let photoInput = null, preview = null;
@@ -37,6 +41,16 @@ export function createCrud(cfg) {
   const save = h("button", { class: "btn", type: "submit" }, "Save");
   form.append(h("p", {}, save, " ", btn("Cancel", "", closeForm)));
 
+  function sync() {
+    const v = Object.fromEntries(cfg.fields.map((f) => [f.name, inputs[f.name].value]));
+    cfg.fields.forEach((f) => {
+      if (f.compute) inputs[f.name].value = f.compute(v);
+      if (f.showIf) f.wrap.hidden = !f.showIf(v);
+    });
+  }
+  form.addEventListener("input", sync);
+  form.addEventListener("change", sync);
+
   function closeForm() {
     editingId = null; form.reset(); form.hidden = true;
     if (preview) preview.hidden = true;
@@ -51,7 +65,7 @@ export function createCrud(cfg) {
     } else if (cfg.defaults) {
       Object.entries(cfg.defaults()).forEach(([k, v]) => (inputs[k].value = v));
     }
-    form.scrollIntoView({ behavior: "smooth" });
+    sync();
   }
 
   form.addEventListener("submit", async (e) => {
@@ -86,26 +100,24 @@ export function createCrud(cfg) {
     } finally { save.disabled = false; }
   });
 
-  function makeRow(item) {
-    const [t, ...lines] = cfg.row(item);
-    const info = h("div", { class: "info" }, h("strong", {}, t), lines.map((l) => h("div", { class: "muted" }, l)));
-    const kids = [];
-    if (cfg.photo && item[cfg.photo.url]) kids.push(h("img", { src: item[cfg.photo.url], alt: "", loading: "lazy" }));
-    kids.push(info);
-    if (canWrite(cfg.col)) kids.push(btn("Edit", "", () => openForm(item)));
-    if (session.role === "admin") kids.push(btn("Delete", "btn danger", () => remove(item)));
-    return h("div", { class: "row" }, kids);
+  function actions(item) {
+    const a = [], url = cfg.photo && item[cfg.photo.url];
+    if (url) a.push([cfg.photo.view || "View blue book", () => showPhoto(url)]);
+    (cfg.actions || []).forEach(([l, fn]) => a.push([l, () => fn(item)]));
+    if (canWrite(cfg.col)) a.push(["Edit", () => openForm(item)]);
+    if (session.role === "admin") a.push(["Delete", () => remove(item), true]);
+    return a;
   }
   function render() {
     const term = search.value.trim().toLowerCase();
     const shown = items.filter((i) => !term || cfg.searchKeys.some((k) => String(i[k] ?? "").toLowerCase().includes(term)));
-    list.replaceChildren(...shown.map(makeRow));
-    count.textContent = items.length ? "Showing " + shown.length + " of " + items.length : "No records yet. Tap + Add " + cfg.noun + ".";
+    list.replaceChildren(table(cfg.cols, shown, actions, cfg.icon || "sec" + cfg.col[0].toUpperCase() + cfg.col.slice(1), term ? "Nothing matches your search." : "No " + cfg.noun + " records yet."));
+    count.textContent = items.length ? "Showing " + shown.length + " of " + items.length : "";
   }
   async function remove(item) {
     if (!confirm("Delete this " + cfg.noun + "? This cannot be undone.")) return;
     try {
-      await deleteDoc(doc(db, cfg.col, item.id));
+      await (cfg.remove ? cfg.remove(item) : deleteDoc(doc(db, cfg.col, item.id)));
       items = items.filter((i) => i.id !== item.id);
       render(); cfg.onChange && cfg.onChange(items);
       setMsg(msg, "Deleted.", "ok");
@@ -113,17 +125,24 @@ export function createCrud(cfg) {
       setMsg(msg, err.code === "permission-denied" ? "Only the admin can delete records." : "Delete failed: " + (err.code || err.message), "error");
     }
   }
-  async function load() {
+  // Shows the saved copy at once, then keeps the list up to date by itself
+  let stop = null, ready = null;
+  function load() {
     addBtn.hidden = !canWrite(cfg.col);
-    try {
-      const snap = await getDocs(query(collection(db, cfg.col), orderBy(cfg.sort || "createdAt", "desc"), limit(500)));
-      items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      render(); cfg.onChange && cfg.onChange(items);
-    } catch (err) { setMsg(msg, "Could not load: " + (err.code || err.message), "error"); }
+    if (stop) { render(); return ready; }
+    count.textContent = "Loading...";
+    ready = new Promise((done) => {
+      stop = onSnapshot(query(collection(db, cfg.col), orderBy(cfg.sort || "createdAt", "desc"), limit(500)), { includeMetadataChanges: true }, (snap) => {
+        if (snap.metadata?.fromCache && !snap.size && navigator.onLine) return;
+        items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        render(); cfg.onChange && cfg.onChange(items); done();
+      }, (err) => { stop = null; setMsg(msg, "Could not load: " + (err.code || err.message), "error"); done(); });
+    });
+    return ready;
   }
 
   const addBtn = btn("+ Add " + cfg.noun, "btn", () => openForm(null));
   search.addEventListener("input", render);
   root.append(h("div", { class: "toolbar" }, search, addBtn), form, msg, count, list);
-  return { load, getItems: () => items, reset() { items = []; list.replaceChildren(); closeForm(); } };
+  return { load, getItems: () => items, reset() { stop?.(); stop = null; items = []; list.replaceChildren(); closeForm(); } };
 }

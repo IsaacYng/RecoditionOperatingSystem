@@ -50,8 +50,42 @@ function toBase64(blob) {
   });
 }
 
-/** Sends the image to Apps Script. Returns { fileId, imageUrl }. */
+// Progress bar. Apps Script cannot report real upload progress, so the % is estimated from the last upload time.
+function progressBar() {
+  const box = document.createElement("div");
+  box.id = "uploading";
+  box.setAttribute("role", "status");
+  box.innerHTML = "<div><span></span><progress max='100'></progress></div>";
+  document.body.append(box);
+  const label = box.querySelector("span"), bar = box.querySelector("progress"), start = Date.now();
+  let usual = 8000;
+  try { usual = Number(localStorage.getItem("rms-upload-ms")) || usual; } catch (e) { /* storage blocked */ }
+  const set = (p, text) => { bar.value = p; label.textContent = (text || "Uploading photo") + " " + p + "%"; };
+  const draw = () => set(Math.round(5 + 90 * (1 - Math.exp((-1.8 * (Date.now() - start)) / usual))));
+  draw();
+  const timer = setInterval(draw, 200);
+  return {
+    async done() {
+      clearInterval(timer);
+      try { localStorage.setItem("rms-upload-ms", String(Date.now() - start)); } catch (e) { /* ignore */ }
+      set(100, "Uploaded");
+      await new Promise((r) => setTimeout(r, 500));
+    },
+    close() { clearInterval(timer); box.remove(); }
+  };
+}
+
+/** Sends the image to Apps Script with a progress bar. Returns { fileId, imageUrl }. */
 export async function uploadToDrive(blob, fileName) {
+  const progress = progressBar();
+  try {
+    const result = await send(blob, fileName);
+    await progress.done();
+    return result;
+  } finally { progress.close(); }
+}
+
+async function send(blob, fileName) {
   if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.includes("PASTE")) {
     throw new Error("Apps Script URL is not set in assets/js/config.js.");
   }

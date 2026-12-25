@@ -22,8 +22,18 @@ service cloud.firestore {
       allow delete: if rmsRole() == "admin";
     }
     match /exchange/{id} {
+      allow update: if rmsRole() == "recondition" && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["sold", "updatedAt"]);
       allow read: if rmsAny();
       allow create, update: if rmsRole() in ["admin", "showroom"];
+      allow delete: if rmsRole() == "admin";
+    }
+    match /settings/{id} {
+      allow read: if rmsAny();
+      allow write: if id == "models" && rmsRole() in ["admin", "showroom"];
+    }
+    match /own/{id} {
+      allow read: if rmsRole() in ["admin", "recondition", "viewer", "staff"];
+      allow create, update: if rmsRole() in ["admin", "recondition"];
       allow delete: if rmsRole() == "admin";
     }
     match /ledger/{id} {
@@ -34,7 +44,15 @@ service cloud.firestore {
     match /issues/{id} {
       allow read: if rmsAny();
       allow create: if rmsRole() in ["admin", "recondition"] && request.resource.data.status == "open" && request.resource.data.by == request.auth.uid;
-      allow update: if rmsRole() in ["admin", "showroom"] && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reply", "updatedAt"]);
+      allow update: if rmsRole() == "admin"
+        || (rmsRole() == "showroom" && resource.data.status == "open"
+          && request.resource.data.status in ["approved", "rejected"]
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reply", "updatedAt"]))
+        || (rmsRole() == "recondition" && resource.data.by == request.auth.uid
+          && ((resource.data.status in ["approved", "rejected"] && request.resource.data.status == "open"
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["bikeId", "bikeName", "topic", "text", "proofUrl", "status", "updatedAt"]))
+            || (resource.data.status == "approved" && request.resource.data.status == "solved"
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]))));
       allow delete: if rmsRole() == "admin";
     }
   }

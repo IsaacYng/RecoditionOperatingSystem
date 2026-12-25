@@ -20,8 +20,61 @@ export const btn = (label, cls, onclick) => h("button", { type: "button", class:
 export const session = { role: null, root: false };
 
 export const ROLES = { admin: "Admin", showroom: "Showroom", recondition: "Recondition", viewer: "Viewer" };
-const WRITE = { items: ["admin", "recondition"], exchange: ["admin", "showroom"], ledger: ["admin", "showroom"], issues: ["admin", "recondition"] };
+const WRITE = { items: ["admin", "recondition"], exchange: ["admin", "showroom"], ledger: ["admin", "showroom"], issues: ["admin", "recondition"], own: ["admin", "recondition"] };
 export const canWrite = (col) => WRITE[col].includes(session.role);
 export const canSee = (sec) => sec === "secTeam" ? session.role === "admin"
-  : sec === "secStock" ? session.role !== "showroom"
+  : sec === "secStock" || sec === "secOwn" ? session.role !== "showroom"
   : sec === "secLedger" ? session.role !== "recondition" : true;
+
+// Tap any photo to see it large
+document.addEventListener("click", (e) => {
+  const img = e.target.closest(".card img, .row img, img.preview, #preview");
+  if (!img) return;
+  const box = document.createElement("button");
+  box.id = "lightbox"; box.type = "button"; box.title = "Close";
+  const big = document.createElement("img");
+  big.src = img.src; big.alt = img.alt;
+  box.append(big);
+  box.onclick = () => box.remove();
+  document.body.append(box);
+  box.focus();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.getElementById("lightbox")?.remove(); });
+
+// ---- Icons, Excel-style table, 3-dot menu ----
+const PATHS = {
+  secDashboard: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z", secStock: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
+  secOwn: "M5 14a3 3 0 100 6 3 3 0 000-6zM19 14a3 3 0 100 6 3 3 0 000-6zM5 17l4-7h7l3 7M9 10l3 7h3M14 5h3l1 5",
+  secExchange: "M4 7h14l-4-4M20 17H6l4 4", secLedger: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h4", secIssues: "M4 5h16v11H9l-5 4zM12 8v3M12 13v.5",
+  secFollow: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4", secReports: "M12 3v12M7 10l5 5 5-5M4 20h16", secTeam: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-8 14-8 14 0M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6"
+};
+export function icon(name, size = 18) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");
+  Object.entries({ viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", class: "ico" }).forEach(([k, v]) => s.setAttribute(k, v));
+  p.setAttribute("d", PATHS[name] || PATHS.secStock); s.append(p); return s;
+}
+export function showPhoto(url) {
+  const box = h("button", { id: "lightbox", type: "button", title: "Close", onclick: () => box.remove() }, h("img", { src: url, alt: "Photo" }));
+  document.body.append(box);
+}
+const closeMenu = () => document.getElementById("menu")?.remove();
+document.addEventListener("click", (e) => { if (!e.target.closest(".dots")) closeMenu(); });
+document.addEventListener("scroll", closeMenu, true);
+function openMenu(at, acts) {
+  closeMenu();
+  const m = h("div", { id: "menu" }, acts.map(([l, fn, danger]) => h("button", { type: "button", class: danger ? "danger" : "", onclick: fn }, l)));
+  document.body.append(m);
+  const r = at.getBoundingClientRect();
+  m.style.left = Math.max(8, r.right - m.offsetWidth) + "px";
+  m.style.top = Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8) + "px";
+}
+export function table(cols, rows, actions, iconName, empty) {
+  if (!rows.length) return h("div", { class: "empty" }, icon(iconName, 56), h("div", {}, empty));
+  return h("div", { class: "xl" }, h("table", {},
+    h("thead", {}, h("tr", {}, ["S.N", ...cols.map((c) => c[0]), ...(actions ? ["Actions"] : [])].map((t) => h("th", {}, t)))),
+    h("tbody", {}, rows.map((row, i) => {
+      const acts = actions ? actions(row) : [];
+      return h("tr", {}, h("td", {}, i + 1), cols.map(([, fn]) => h("td", {}, fn(row) || "-")),
+        actions ? h("td", {}, acts.length ? h("button", { type: "button", class: "dots", title: "Actions", onclick: (e) => openMenu(e.currentTarget, acts) }, "\u22ee") : "") : []);
+    }))));
+}

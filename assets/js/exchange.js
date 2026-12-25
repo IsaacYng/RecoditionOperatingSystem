@@ -1,35 +1,50 @@
+import { loadModels } from "./models.js";
+import { printSlip } from "./tools.js";
 import { createCrud } from "./crud.js";
 import { money } from "./ui.js";
 
 const crud = createCrud({
   col: "exchange", root: "exchange-root", noun: "exchange",
   fields: [
-    { name: "brand", label: "Brand", maxlength: 40, required: true },
-    { name: "modelName", label: "Model name", maxlength: 60, required: true },
-    { name: "makeYear", label: "Model make year", type: "number", min: 1970, max: 2100, step: 1, required: true },
+    { section: "New purchase", name: "newModel", label: "New bike model (choose or type)", list: "dos-models", maxlength: 60, required: true },
+    { name: "chassisNo", label: "New bike chassis no.", list: "dos-chassis", maxlength: 30 },
+    { section: "Customer", name: "customerName", label: "Customer name", maxlength: 80, required: true },
+    { name: "mobile", label: "Mobile no.", type: "tel", maxlength: 15, required: true },
+    { name: "altMobile", label: "Supporting no.", type: "tel", maxlength: 15 },
+    { name: "address", label: "Address", maxlength: 120 },
+    { section: "Old exchange bike", name: "brand", label: "Brand", maxlength: 40, required: true },
+    { name: "modelName", label: "Model", maxlength: 60, required: true },
+    { name: "makeYear", label: "Make year", type: "number", min: 1970, max: 2100, step: 1, required: true },
     { name: "regNo", label: "Registration no.", maxlength: 30, required: true },
-    { name: "valuation", label: "Valuation (Rs.)", type: "number", min: 0, step: "any", required: true },
-    { name: "blueBook", label: "Blue book", type: "select", options: [["received", "Received"], ["pending", "Pending / not received"]] }
-,
-    { name: "payment", label: "Payment from recondition", type: "select", options: [["pending", "Not received"], ["partial", "Partly received"], ["received", "Received"]] },
+    { section: "Valuation", name: "valuation", label: "Valuation (Rs.)", type: "number", min: 0, step: "any", required: true },
+    { name: "additional", label: "Additional: showroom offer (Rs.)", type: "number", min: 0, step: "any" },
+    { name: "total", label: "Total (valuation - additional)", type: "number", compute: (v) => Number(v.valuation) - Number(v.additional) },
+    { section: "Blue book & ownership", name: "blueBookHolder", label: "Who holds the blue book", type: "select", options: ["Customer", "Yatayat", "Showroom", "Recondition", "Other"].map((o) => [o, o]) },
+    { name: "ownership", label: "Ownership transferred", type: "select", options: [["no", "No"], ["yes", "Yes"]] },
+    { name: "followUpDate", label: "Follow-up date", type: "date", showIf: (v) => v.ownership === "no" },
+    { name: "followUpRemarks", label: "Follow-up remarks", type: "textarea", showIf: (v) => v.ownership === "no" },
+    { section: "Payment from recondition", name: "payment", label: "Payment status", type: "select", options: [["pending", "Not received"], ["partial", "Partly received"], ["received", "Received"]] },
     { name: "paidAmount", label: "Amount received (Rs.)", type: "number", min: 0, step: "any" },
     { name: "paidDate", label: "Payment date", type: "date" }
   ],
   photo: { label: "Blue book photo (optional)", url: "blueBookImageUrl", id: "blueBookImageId" },
-  searchKeys: ["brand", "modelName", "regNo", "makeYear"],
+  searchKeys: ["address", "customerName", "mobile", "altMobile", "newModel", "chassisNo", "brand", "modelName", "regNo", "makeYear"],
   validate: (d) => {
-    if (!d.brand || !d.modelName || !d.regNo) return "Brand, model name and registration no. are required.";
+    if (!d.customerName || !d.mobile || !d.newModel || !d.brand || !d.modelName || !d.regNo) return "Customer name, mobile, new model, brand, model and registration no. are required.";
     if (!Number.isInteger(d.makeYear) || d.makeYear < 1970 || d.makeYear > new Date().getFullYear() + 1) return "Enter a valid model make year.";
     if (!Number.isFinite(d.valuation) || d.valuation < 0) return "Enter a valid valuation.";
+    if (d.additional < 0 || d.additional > d.valuation) return "Additional must be between 0 and the valuation.";
+    d.total = d.valuation - d.additional;
     d.regNo = d.regNo.toUpperCase();
+    d.chassisNo = d.chassisNo.toUpperCase();
+    if (d.ownership === "yes") { d.followUpDate = ""; d.followUpRemarks = ""; }
     return null;
   },
-  row: (e) => [
-    e.brand + " " + e.modelName + " (" + e.makeYear + ")",
-    "Reg no: " + e.regNo + " \u00b7 Valuation: " + money(e.valuation),
-    "Blue book: " + (e.blueBook === "received" ? "Received" : "Pending"),
-    "Payment: " + ({ partial: "Partly received", received: "Received" }[e.payment] || "Not received") + " \u00b7 " + money(e.paidAmount) + (e.paidDate ? " on " + e.paidDate : "")
-  ]
+  actions: [["Print slip", printSlip]],
+  cols: [["Customer", (e) => e.customerName], ["Mobile", (e) => [e.mobile, e.altMobile].filter(Boolean).join(", ")], ["New model", (e) => e.newModel], ["Chassis no", (e) => e.chassisNo], ["Address", (e) => e.address],
+    ["Old bike", (e) => e.brand + " " + e.modelName], ["Year", (e) => e.makeYear], ["Reg no", (e) => e.regNo], ["Valuation", (e) => money(e.valuation || 0)], ["Additional", (e) => money(e.additional || 0)],
+    ["Total", (e) => money(e.total ?? e.valuation ?? 0)], ["Blue book", (e) => e.blueBookHolder], ["Transfer", (e) => e.ownership === "yes" ? "Yes" : "No"], ["Follow-up", (e) => e.followUpDate],
+    ["Payment", (e) => ({ partial: "Partly", received: "Received" }[e.payment] || "Not received")]]
 });
-export const loadExchange = () => crud.load();
+export const loadExchange = () => loadModels() && crud.load();
 export const resetExchange = () => crud.reset();
