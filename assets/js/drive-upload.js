@@ -97,7 +97,7 @@ async function send(blob, fileName) {
     body: JSON.stringify({
       idToken,
       fileName,
-      mimeType: "image/jpeg",
+      mimeType: blob.type || "image/jpeg",
       base64: await toBase64(blob)
     })
   });

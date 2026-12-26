@@ -1,103 +1,151 @@
-import { trashPhoto } from "./photo.js";
-import { ask } from "./dialog.js";
-import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, serverTimestamp, arrayUnion } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db, auth } from "./firebase.js";
 import { h, btn, setMsg, session, canWrite, table, showPhoto, skeleton } from "./ui.js";
-import { processPhoto } from "./drive-upload.js";
+import { ask } from "./dialog.js";
+import { fetchPhoto, trashPhoto } from "./photo.js";
+import { compressImage, uploadToDrive } from "./drive-upload.js";
 
-const msg = h("div", { class: "status", hidden: true });
-const list = h("div");
-const bike = h("select", { required: true });
-const topic = h("input", { maxlength: 80, required: true, placeholder: "e.g. Tyre missing" });
-const text = h("textarea", { maxlength: 500, required: true, placeholder: "What happened?" });
-const proof = h("input", { type: "file", accept: "image/*" });
-const preview = h("img", { class: "preview", alt: "Evidence", hidden: true });
+// Complaints are never overwritten: every step is added to "history" and every proof file is kept.
+const TYPES = ["Payment", "Naamsari (pass)", "Blue book", "Other"];
+const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf", csv: "text/csv", txt: "text/plain",
+  xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+const ext = (name) => name.split(".").pop().toLowerCase();
+
+const msg = h("div", { class: "status", hidden: true }), formMsg = h("div", { class: "status", hidden: true }), list = h("div");
+const type = h("select", {}, TYPES.map((t) => h("option", { value: t }, t)));
+const topic = h("input", { maxlength: 80, required: true, placeholder: "e.g. Payment not matching" });
+const text = h("textarea", { maxlength: 1000, required: true, placeholder: "What happened?" });
+const proof = h("input", { type: "file", multiple: true, accept: Object.keys(MIME).map((e) => "." + e).join(",") });
+const picked = h("div", { class: "muted" });
 const title = h("h3", {});
 const send = h("button", { class: "btn", type: "submit" }, "Submit");
-const formMsg = h("div", { class: "status", hidden: true });
 let editing = null, mode = "new";
-const close = () => { form.hidden = true; form.reset(); preview.hidden = true; editing = null; setMsg(formMsg, ""); };
+const close = () => { form.hidden = true; form.reset(); picked.textContent = ""; editing = null; setMsg(formMsg, ""); };
 const form = h("form", { class: "panel modal", hidden: true }, title,
-  h("label", {}, "Exchange bike", bike), h("label", {}, "Topic", topic), h("label", {}, "Description", text),
-  h("label", {}, "Evidence photo", proof), preview, formMsg, h("p", {}, send, " ", btn("Cancel", "", close)));
+  h("label", {}, "Type", type), h("label", {}, "Topic", topic), h("label", {}, "Description", text),
+  h("label", {}, "Evidence: photos, PDF, Excel, Word (you can choose many)", proof), picked, formMsg, h("p", {}, send, btn("Cancel", "", close)));
 const addBtn = btn("+ New complaint", "btn", () => open(null, "new"));
+
+// old complaints had one photo in proofUrl
+const filesOf = (c) => [...(c.proofUrl ? [{ url: c.proofUrl, name: "Proof photo", mime: "image/jpeg" }] : []), ...(c.files || [])];
+const snapshot = (c, action, extra = {}) => ({ at: Date.now(), by: session.role, action, type: c.type || "Other", topic: c.topic || "", text: c.text || "", reply: c.reply || "", ...extra });
+// complaints made before history existed get their first state saved before anything changes
+const historyFor = (c, entry) => arrayUnion(...(c.history?.length ? [] : [snapshot(c, "earlier", { at: 0, files: filesOf(c) })]), entry);
 
 function open(c, m) {
   close(); editing = c; mode = m; form.hidden = false;
   title.textContent = { new: "New complaint", edit: "Edit complaint", resubmit: "Resubmit complaint" }[m];
   if (!c) return;
-  if (![...bike.options].some((o) => o.value === c.bikeId)) bike.append(h("option", { value: c.bikeId }, c.bikeName));
-  bike.value = c.bikeId; topic.value = c.topic || ""; text.value = c.text;
-  if (c.proofUrl) { preview.src = c.proofUrl; preview.hidden = false; }
+  type.value = c.type || "Other"; topic.value = c.topic || ""; text.value = c.text;
+  if (filesOf(c).length) picked.textContent = filesOf(c).length + " earlier file(s) are kept. New files are added.";
 }
-proof.addEventListener("change", () => {
-  if (proof.files[0]) { preview.src = URL.createObjectURL(proof.files[0]); preview.hidden = false; }
-});
+proof.addEventListener("change", () => (picked.textContent = [...proof.files].map((f) => f.name).join(", ")));
+
+async function upload(file, i, total) {
+  const mime = MIME[ext(file.name)] || file.type;
+  if (!Object.values(MIME).includes(mime)) throw new Error(file.name + ": this file type is not allowed.");
+  const image = mime.startsWith("image/");
+  const blob = image ? await compressImage(file) : new Blob([file], { type: mime });
+  if (blob.size > 8 * 1024 * 1024) throw new Error(file.name + " is bigger than 8 MB.");
+  setMsg(formMsg, "Uploading file " + (i + 1) + " of " + total + "...", "loading");
+  const up = await uploadToDrive(blob, "Complaint - " + type.value + " - " + topic.value.trim() + " - " + file.name.replace(/\.[^.]+$/, ""));
+  return { url: up.imageUrl, name: file.name, mime: image ? "image/jpeg" : mime };
+}
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!bike.value || !topic.value.trim() || !text.value.trim()) return setMsg(formMsg, "Fill bike, topic and description.", "error");
+  if (!topic.value.trim() || !text.value.trim()) return setMsg(formMsg, "Fill topic and description.", "error");
   send.disabled = true;
+  const added = [];
   try {
-    const up = proof.files[0] ? await processPhoto(proof.files[0], (t) => setMsg(formMsg, t, "loading"), "Complaint - " + bike.selectedOptions[0].textContent + " - " + topic.value.trim()) : null;
-    const data = {
-      bikeId: bike.value, bikeName: bike.selectedOptions[0].textContent, topic: topic.value.trim(), text: text.value.trim(),
-      proofUrl: up ? up.imageUrl : editing?.proofUrl || "", updatedAt: serverTimestamp()
-    };
-    if (mode === "resubmit") data.status = "open";
-    if (editing) await updateDoc(doc(db, "issues", editing.id), data);
-    if (up && editing?.proofUrl) trashPhoto(editing.proofUrl);
-    else await addDoc(collection(db, "issues"), { ...data, status: "open", reply: "", by: auth.currentUser.uid, createdAt: serverTimestamp() });
+    const chosen = [...proof.files];
+    for (let i = 0; i < chosen.length; i++) added.push(await upload(chosen[i], i, chosen.length));
+    const fields = { type: type.value, topic: topic.value.trim(), text: text.value.trim() };
+    if (editing) {
+      const action = mode === "resubmit" ? "resubmitted" : "edited";
+      const data = { ...fields, files: [...(editing.files || []), ...added], updatedAt: serverTimestamp(),
+        history: historyFor(editing, snapshot({ ...editing, ...fields, reply: "" }, action, { files: added })) };
+      if (mode === "resubmit") data.status = "open";
+      await updateDoc(doc(db, "issues", editing.id), data);
+    } else {
+      await addDoc(collection(db, "issues"), { ...fields, files: added, history: [snapshot(fields, "submitted", { files: added })],
+        status: "open", reply: "", by: auth.currentUser.uid, createdAt: serverTimestamp() });
+    }
     close();
     await loadIssues();
     setMsg(msg, "Saved.", "ok");
-  } catch (err) { setMsg(formMsg, "Could not save: " + (err.code || err.message), "error"); }
-  finally { send.disabled = false; }
+  } catch (err) {
+    added.forEach((f) => trashPhoto(f.url)); // nothing was saved, so these uploads are not needed
+    setMsg(formMsg, "Could not save: " + (err.code || err.message), "error");
+  } finally { send.disabled = false; }
 });
 
-async function change(id, status, askReply) {
+async function change(c, status, askReply) {
   const data = { status, updatedAt: serverTimestamp() };
   if (askReply) {
     const reply = await ask({ title: status === "approved" ? "Approve complaint" : "Reject complaint", text: "Reply to recondition", ok: status === "approved" ? "Approve" : "Reject", input: true });
     if (reply === null) return;
     data.reply = reply.trim();
   }
-  try { await updateDoc(doc(db, "issues", id), data); await loadIssues(); }
+  data.history = historyFor(c, snapshot({ ...c, reply: data.reply || "" }, status, { files: [] }));
+  try { await updateDoc(doc(db, "issues", c.id), data); await loadIssues(); }
   catch (err) { setMsg(msg, "Could not update: " + (err.code || err.message), "error"); }
 }
-async function remove(id, proofUrl) {
-  if (!(await ask({ title: "Delete this complaint?", text: "This cannot be undone.", ok: "Delete", danger: true }))) return;
-  try { await deleteDoc(doc(db, "issues", id));
-    trashPhoto(proofUrl); await loadIssues(); }
+async function remove(c) {
+  if (!(await ask({ title: "Delete this complaint?", text: "Its history and files are removed too.", ok: "Delete", danger: true }))) return;
+  try { await deleteDoc(doc(db, "issues", c.id)); filesOf(c).forEach((f) => trashPhoto(f.url)); await loadIssues(); }
   catch (err) { setMsg(msg, "Could not delete: " + (err.code || err.message), "error"); }
 }
 
+/* ---- Details, files and history ---- */
+const view = h("div", { class: "panel modal", hidden: true });
+async function openFile(f) {
+  if (f.mime.startsWith("image/")) return showPhoto(f.url);
+  setMsg(msg, "Opening " + f.name + "...", "loading");
+  try {
+    const src = await fetchPhoto(f.url);
+    if (!src.startsWith("data:")) { window.open(src, "_blank", "noopener"); return setMsg(msg, ""); }
+    const blob = await (await fetch(src)).blob();
+    const a = h("a", { href: URL.createObjectURL(blob), download: f.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    setMsg(msg, "Downloaded " + f.name, "ok");
+  } catch (err) { setMsg(msg, "Could not open file: " + err.message, "error"); }
+}
+const chips = (files) => h("div", { class: "files" }, files.map((f) => btn((f.mime.startsWith("image/") ? "\ud83d\uddbc " : "\ud83d\udcc4 ") + f.name, "", () => openFile(f))));
+function details(c) {
+  const steps = c.history?.length ? c.history : [snapshot(c, "submitted", { at: 0 })];
+  view.replaceChildren(h("h3", {}, c.topic || c.bikeName || "Complaint"),
+    h("div", { class: "muted" }, (c.type || "Other") + " \u00b7 " + c.status + (c.bikeName ? " \u00b7 " + c.bikeName : "")),
+    h("p", {}, c.text), chips(filesOf(c)), h("h4", {}, "History"),
+    ...steps.map((s) => h("div", { class: "step" }, h("strong", {}, s.action + " by " + s.by), h("small", {}, s.at ? new Date(s.at).toLocaleString() : "before history"),
+      h("div", {}, s.topic + ": " + s.text), s.reply ? h("div", { class: "muted" }, "Reply: " + s.reply) : "", s.files?.length ? chips(s.files) : "")),
+    btn("Close", "btn", () => (view.hidden = true)));
+  view.hidden = false;
+}
+
 function actions(c) {
-  const admin = session.role === "admin", a = [];
+  const admin = session.role === "admin", a = [["View details & history", () => details(c)]];
   const mine = admin || (session.role === "recondition" && c.by === auth.currentUser.uid);
-  if (c.proofUrl) a.push(["View proof", () => showPhoto(c.proofUrl)]);
   if (c.status === "open" && (admin || session.role === "showroom"))
-    a.push(["Approve", () => change(c.id, "approved", true)], ["Reject", () => change(c.id, "rejected", true)]);
-  if (mine && c.status === "approved") a.push(["Mark solved", () => change(c.id, "solved")]);
+    a.push(["Approve", () => change(c, "approved", true)], ["Reject", () => change(c, "rejected", true)]);
+  if (mine && c.status === "approved") a.push(["Mark solved", () => change(c, "solved")]);
   if (mine && ["approved", "rejected"].includes(c.status)) a.push(["Resubmit", () => open(c, "resubmit")]);
-  if (admin) a.push(["Edit", () => open(c, "edit")], ["Delete", () => remove(c.id, c.proofUrl), true]);
+  if (admin) a.push(["Edit", () => open(c, "edit")], ["Delete", () => remove(c), true]);
   return a;
 }
-const cols = [["Topic", (c) => c.topic], ["Bike", (c) => c.bikeName], ["Status", (c) => h("span", { class: "badge " + c.status }, c.status)], ["Description", (c) => c.text], ["Showroom reply", (c) => c.reply]];
+const cols = [["Type", (c) => c.type || "Other"], ["Topic", (c) => c.topic], ["Status", (c) => h("span", { class: "badge " + c.status }, c.status)],
+  ["Files", (c) => filesOf(c).length || ""], ["Description", (c) => c.text], ["Showroom reply", (c) => c.reply]];
 
 export async function loadIssues() {
   addBtn.hidden = !canWrite("issues");
   setMsg(msg, "");
   if (!list.childElementCount) list.replaceChildren(skeleton());
-  const get = (col) => getDocs(query(collection(db, col), orderBy("createdAt", "desc"), limit(300)));
   try {
-    if (canWrite("issues")) {
-      const ex = await get("exchange");
-      bike.replaceChildren(...ex.docs.map((d) => h("option", { value: d.id }, d.data().brand + " " + d.data().modelName + " - " + d.data().regNo)));
-    }
-    const snap = await get("issues");
+    const snap = await getDocs(query(collection(db, "issues"), orderBy("createdAt", "desc"), limit(300)));
     list.replaceChildren(table(cols, snap.docs.map((d) => ({ id: d.id, ...d.data() })), actions, "secIssues", "No complaints yet."));
   } catch (err) { list.replaceChildren(); setMsg(msg, "Could not load: " + (err.code || err.message), "error"); }
 }
-document.getElementById("issues-root").append(h("div", { class: "toolbar" }, addBtn), form, msg, list);
-export const resetIssues = () => { list.replaceChildren(); close(); setMsg(msg, ""); };
+document.getElementById("issues-root").append(h("div", { class: "toolbar" }, addBtn), form, view, msg, list);
+export const resetIssues = () => { list.replaceChildren(); view.hidden = true; close(); setMsg(msg, ""); };

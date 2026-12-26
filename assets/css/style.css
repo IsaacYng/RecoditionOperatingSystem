@@ -304,3 +304,7 @@ body:has(.modal:not([hidden])) .status:not([hidden]){position:fixed;z-index:110;
 .lb-load p{max-width:320px;margin:10px auto}
 .lb-acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
 .lb-acts button,.lb-acts a{background:#fff;color:#0f1b2d;border:0;border-radius:99px;padding:10px 20px;font-weight:700;text-decoration:none;font-size:.9rem}
+.files{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.files button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:99px;padding:8px 14px;font-size:.85rem}
+.step{border-left:3px solid #ffa114;padding:2px 0 10px 12px;margin:8px 0}
+.step strong{text-transform:capitalize}.step small{display:block;color:var(--muted)}

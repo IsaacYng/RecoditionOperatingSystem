@@ -44,15 +44,17 @@ service cloud.firestore {
     match /issues/{id} {
       allow read: if rmsAny();
       allow create: if rmsRole() in ["admin", "recondition"] && request.resource.data.status == "open" && request.resource.data.by == request.auth.uid;
-      allow update: if rmsRole() == "admin"
-        || (rmsRole() == "showroom" && resource.data.status == "open"
-          && request.resource.data.status in ["approved", "rejected"]
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reply", "updatedAt"]))
-        || (rmsRole() == "recondition" && resource.data.by == request.auth.uid
-          && ((resource.data.status in ["approved", "rejected"] && request.resource.data.status == "open"
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["bikeId", "bikeName", "topic", "text", "proofUrl", "status", "updatedAt"]))
-            || (resource.data.status == "approved" && request.resource.data.status == "solved"
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]))));
+      // earlier history can never be removed or changed
+      allow update: if request.resource.data.get("history", []).hasAll(resource.data.get("history", [])) && (
+        rmsRole() == "admin"
+        || (rmsRole() == "showroom" && resource.data.status == "open" && request.resource.data.status in ["approved", "rejected"]
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reply", "history", "updatedAt"]))
+        || (rmsRole() == "recondition" && resource.data.by == request.auth.uid && (
+          (resource.data.status in ["approved", "rejected"] && request.resource.data.status == "open"
+            && request.resource.data.get("files", []).hasAll(resource.data.get("files", []))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["type", "topic", "text", "files", "history", "status", "updatedAt"]))
+          || (resource.data.status == "approved" && request.resource.data.status == "solved"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "history", "updatedAt"])))));
       allow delete: if rmsRole() == "admin";
     }
   }

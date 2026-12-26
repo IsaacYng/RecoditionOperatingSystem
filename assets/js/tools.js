@@ -46,7 +46,7 @@ export async function loadFollow() {
 
 /* ---- Excel (CSV) download ---- */
 const cell = (v) => {
-  let s = v?.toDate ? v.toDate().toLocaleDateString("en-CA") : String(v ?? "");
+  let s = v?.toDate ? v.toDate().toLocaleDateString("en-CA") : (v && typeof v === "object" ? JSON.stringify(v) : String(v ?? ""));
   if (typeof v !== "number" && /^[=+\-@]/.test(s)) s = "'" + s;
   return '"' + s.replace(/"/g, '""') + '"';
 };

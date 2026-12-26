@@ -7,11 +7,15 @@ const DRIVE_FOLDER_ID = "1rQZng9cHyN-xoh6WUXdzg172464SuFB6";   // Drive folder t
 const AUTH_COLLECTION = "exchange";                     // every RMS role may read this (see firestore.rules)
 const ROOT_UID = "YRiDHgwcjOdfzttlmJOG4xbk6Qo2";         // owner account, same as in firestore.rules
 const UPLOAD_ROLES = ["admin", "showroom", "recondition"]; // viewer can only look
-const MAX_BYTES = 1.5 * 1024 * 1024;                    // reject files larger than 1.5 MB
-const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_BYTES = 8 * 1024 * 1024;                      // reject files larger than 8 MB
+const EXTENSIONS = {                                    // allowed file types
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf", "text/csv": "csv", "text/plain": "txt",
+  "application/vnd.ms-excel": "xls", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/msword": "doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx"
+};
 
 function doGet() {
-  return jsonResponse({ success: true, message: "Apps Script running (v4 private photos, names, delete)" });
+  return jsonResponse({ success: true, message: "Apps Script running (v5 private files, PDF and Excel)" });
 }
 
 function doPost(e) {
@@ -24,17 +28,17 @@ function doPost(e) {
     if (data.action === "view") return viewPhoto(String(data.fileId || ""));
     if (!canUpload(data.idToken)) throw new Error("Unauthorized: your role cannot upload.");
     if (data.action === "trash") return trashFile(String(data.fileId || ""));
-    if (ALLOWED_MIME_TYPES.indexOf(data.mimeType) === -1) throw new Error("Only JPEG, PNG or WebP images are allowed.");
-    if (!data.base64 || typeof data.base64 !== "string") throw new Error("Missing image data.");
+    if (!EXTENSIONS[data.mimeType]) throw new Error("This file type is not allowed.");
+    if (!data.base64 || typeof data.base64 !== "string") throw new Error("Missing file data.");
 
     const cleanBase64 = data.base64.replace(/^data:[^;]+;base64,/, "");
     const bytes = Utilities.base64Decode(cleanBase64);
     if (bytes.length > MAX_BYTES) throw new Error("File is too large.");
 
     // "Customer name - Registration no. (date time).jpg", Nepali letters are kept
-    const base = String(data.fileName || "image").replace(/\.jpe?g$/i, "").replace(/[\\\/:*?"<>|\x00-\x1f]+/g, "-").substring(0, 100);
+    const base = String(data.fileName || "image").replace(/\.jpg$/i, "").replace(/[\\\/:*?"<>|\x00-\x1f]+/g, "-").substring(0, 100);
     const stamp = Utilities.formatDate(new Date(), "Asia/Kathmandu", "yyyy-MM-dd HHmmss");
-    const blob = Utilities.newBlob(bytes, data.mimeType, base + " (" + stamp + ").jpg");
+    const blob = Utilities.newBlob(bytes, data.mimeType, base + " (" + stamp + ")." + EXTENSIONS[data.mimeType]);
 
     const file = DriveApp.getFolderById(DRIVE_FOLDER_ID).createFile(blob);
 
