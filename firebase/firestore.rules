@@ -36,6 +36,11 @@ service cloud.firestore {
       allow create, update: if rmsRole() in ["admin", "recondition"];
       allow delete: if rmsRole() == "admin";
     }
+    // activity log: anyone signed in adds their own line; nobody can change or delete it
+    match /activity/{id} {
+      allow read: if rmsAny();
+      allow create: if rmsAny() && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time;
+    }
     match /ledger/{id} {
       allow read: if rmsAny();
       allow create, update: if rmsRole() in ["admin", "showroom"];

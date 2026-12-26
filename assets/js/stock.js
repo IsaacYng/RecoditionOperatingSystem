@@ -1,3 +1,4 @@
+import { logActivity } from "./log.js";
 import { ask, toast } from "./dialog.js";
 import { db } from "./firebase.js";
 import { collection, updateDoc, doc, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
@@ -32,7 +33,7 @@ async function loadTotal() {
 }
 
 async function save(b, data) {
-  try { await updateDoc(doc(db, b.col, b.id), { ...data, updatedAt: serverTimestamp() }); saleForm.hidden = true; await loadTotal(); }
+  try { await updateDoc(doc(db, b.col, b.id), { ...data, updatedAt: serverTimestamp() }); logActivity(data.sold ? "sold" : "moved back to stock", b.col, b.regNo); saleForm.hidden = true; await loadTotal(); }
   catch (err) { toast("Could not update: " + (err.code || err.message), "error"); }
 }
 let selling = null;

@@ -1,3 +1,4 @@
+import { logActivity } from "./log.js";
 import { collection, getDocs, doc, setDoc, updateDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth, db, secondaryAuth } from "./firebase.js";
@@ -54,7 +55,7 @@ function row(id, p) {
   if (boss && id !== auth.currentUser.uid && (session.root || !isAdmin)) {
     const pick = roleSelect(p.role);
     pick.addEventListener("change", async () => {
-      try { await updateDoc(doc(db, "rms_staff", id), { role: pick.value, updatedAt: serverTimestamp() }); await load(); }
+      try { await updateDoc(doc(db, "rms_staff", id), { role: pick.value, updatedAt: serverTimestamp() }); logActivity("role set to " + pick.value, "rms_staff", p.email || p.name); await load(); }
       catch (err) { setMsg(msg, "Could not change role: " + (err.code || err.message), "error"); }
     });
     acts.append(pick);

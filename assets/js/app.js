@@ -4,12 +4,14 @@ import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStat
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { $, setMsg, session, ROLES, canSee, icon } from "./ui.js";
 import { loadIssues, resetIssues } from "./issues.js";
-import { loadFollow, loadReports, watchIssues, stopWatch } from "./tools.js";
+import { loadReports, watchIssues, stopWatch } from "./tools.js";
 import { loadOwn, resetOwn } from "./own.js";
 import "./dropdown.js";
 import "./shell.js";
 import { startLive, stopLive } from "./live.js";
 import { disconnectDos } from "./models.js";
+import { loadFollow, watchFollow, stopFollow } from "./follow.js";
+import { loadMonthly, loadActivity } from "./extras.js";
 import { loadDashboard } from "./dashboard.js";
 import { loadStock, resetStock } from "./stock.js";
 import { loadExchange, resetExchange } from "./exchange.js";
@@ -28,7 +30,8 @@ const SECTIONS = {
   secLedger: { title: "Ledger", load: loadLedger },
   secIssues: { title: "Complaints", load: loadIssues },
   secFollow: { title: "Follow-up", load: loadFollow },
-  secReports: { title: "Reports", load: loadReports },
+  secReports: { title: "Reports", load: () => { loadReports(); loadMonthly(); } },
+  secActivity: { title: "Activity", load: loadActivity },
   secTeam: { title: "Team", load: loadTeam }
 };
 
@@ -59,7 +62,7 @@ onAuthStateChanged(auth, async (user) => {
   if (!user) {
     session.role = null; session.root = false;
     $("login").hidden = false; $("app").hidden = true;
-    resetStock(); resetExchange(); resetLedger(); resetTeam(); resetIssues(); resetOwn(); stopWatch(); stopLive(); disconnectDos(); closeDrawer();
+    resetStock(); resetExchange(); resetLedger(); resetTeam(); resetIssues(); resetOwn(); stopWatch(); stopLive(); stopFollow(); disconnectDos(); closeDrawer();
     return;
   }
   let role = null;
@@ -78,6 +81,7 @@ onAuthStateChanged(auth, async (user) => {
   try { last = sessionStorage.getItem("rms-page"); } catch (e) { /* storage blocked */ }
   show(SECTIONS[last] ? last : "secDashboard");
   watchIssues();
+  watchFollow();
   startLive(() => { const open = Object.keys(SECTIONS).find((k) => !$(k).hidden); if (open) SECTIONS[open].load(); });
 });
 

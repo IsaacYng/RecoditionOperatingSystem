@@ -21,8 +21,48 @@ function loadImage(file) {
 }
 
 /** Resizes to max 1000px width and compresses as JPEG (quality 0.8, lowered if still above ~200KB). */
+const HEIC = "https://cdn.jsdelivr.net/npm/heic-to@1.1.14/dist/iife/heic-to.js";
+const isHeic = (f) => /\.(heic|heif)$/i.test(f.name || "") || /hei[cf]/i.test(f.type);
+
+// iPhone / Samsung HEIC photos are turned into JPEG first (the converter is downloaded only when needed)
+async function fromHeic(file) {
+  if (!window.HeicTo) await new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = HEIC; s.onload = ok; s.onerror = () => { s.remove(); fail(new Error("Could not load the HEIC converter. Check the internet.")); };
+    document.head.append(s);
+  });
+  try { return await window.HeicTo({ blob: file, type: "image/jpeg", quality: 0.9 }); }
+  catch (e) { throw new Error("This HEIC photo could not be converted."); }
+}
+
 export async function compressImage(file) {
-  if (!file.type.startsWith("image/")) throw new Error("Please select an image file.");
+  if (!file.type.startsWith("image/") && !isHeic(file)) throw new Error("Please select an image file.");
+  const box = document.createElement("div");
+  box.id = "uploading";
+  box.setAttribute("role", "status");
+  box.innerHTML = "<div><span></span><progress max='100'></progress></div>";
+  document.body.append(box);
+  let percent = 0;
+  const set = (p, text) => { percent = p; box.querySelector("progress").value = p; box.querySelector("span").textContent = text + " " + Math.round(p) + "%"; };
+  // while the converter works there is no real progress to read, so the number creeps up
+  let timer = null;
+  try {
+    let source = file;
+    if (isHeic(file)) {
+      set(5, "Converting HEIC");
+      timer = setInterval(() => set(percent + (60 - percent) * 0.05, "Converting HEIC"), 200);
+      source = await fromHeic(file);
+      clearInterval(timer);
+    }
+    set(65, "Compressing photo");
+    const blob = await shrink(source, (p) => set(p, "Compressing photo"));
+    set(100, "Compressed to " + Math.round(blob.size / 1024) + " KB");
+    await new Promise((r) => setTimeout(r, 400));
+    return blob;
+  } finally { clearInterval(timer); box.remove(); }
+}
+
+async function shrink(file, progress) {
   const img = await loadImage(file);
   const scale = Math.min(1, MAX_WIDTH / img.width);
   const canvas = document.createElement("canvas");
@@ -32,11 +72,14 @@ export async function compressImage(file) {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  progress(75);
   let quality = 0.8;
   let blob = await toBlob(canvas, quality);
+  progress(85);
   while (blob.size > TARGET_BYTES && quality > 0.5) {
     quality -= 0.1;
     blob = await toBlob(canvas, quality);
+    progress(95);
   }
   return blob;
 }

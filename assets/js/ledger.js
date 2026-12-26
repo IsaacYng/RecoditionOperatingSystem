@@ -1,3 +1,4 @@
+import { logActivity } from "./log.js";
 import { createCrud } from "./crud.js";
 import { h, btn, money, table, canWrite, skeleton } from "./ui.js";
 import { db } from "./firebase.js";
@@ -116,6 +117,7 @@ payForm.addEventListener("submit", async (e) => {
     b.update(doc(db, "exchange", x.id), { paidAmount: increment(n), payment: n >= baki(x) ? "received" : "partial", paidDate: when.value, updatedAt: serverTimestamp() });
     b.set(doc(collection(db, "ledger")), { date: when.value, party: PARTY, type: "credit", amount: n, note: memo.value.trim() || "Settlement " + x.regNo, exchangeId: x.id, createdAt: serverTimestamp() });
     await b.commit();
+    logActivity("payment " + money(n), "ledger", x.regNo);
     payForm.hidden = true;
     await loadLedger();
   } catch (err) { payMsg.textContent = "Could not save: " + (err.code || err.message); payMsg.className = "status error"; payMsg.hidden = false; }

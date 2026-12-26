@@ -1,3 +1,4 @@
+import { timeline } from "./extras.js";
 import { loadModels } from "./models.js";
 import { createCrud } from "./crud.js";
 import { money } from "./ui.js";
@@ -19,6 +20,7 @@ const crud = createCrud({
     { name: "additional", label: "Additional: showroom offer (Rs.)", type: "number", min: 0, step: "any" },
     { name: "total", label: "Total (valuation - additional)", type: "number", compute: (v) => Number(v.valuation) - Number(v.additional) },
     { section: "Blue book & ownership", name: "blueBookHolder", label: "Who holds the blue book", type: "select", options: ["Customer", "Yatayat", "Showroom", "Recondition", "Other"].map((o) => [o, o]) },
+    { name: "blueBookOther", label: "Remarks: who has the blue book?", type: "textarea", maxlength: 150, showIf: (v) => v.blueBookHolder === "Other" },
     { name: "ownership", label: "Ownership transferred", type: "select", options: [["no", "No"], ["yes", "Yes"]] }
   ],
   photo: { label: "Blue book photo (optional)", url: "blueBookImageUrl", id: "blueBookImageId" },
@@ -34,9 +36,10 @@ const crud = createCrud({
     d.chassisNo = d.chassisNo.toUpperCase();
     return null;
   },
+  actions: [["Bike timeline", (e) => timeline(e, "exchange")]],
   cols: [["Customer", (e) => e.customerName], ["Mobile", (e) => [e.mobile, e.altMobile].filter(Boolean).join(", ")], ["New model", (e) => e.newModel], ["Chassis no", (e) => e.chassisNo], ["Address", (e) => e.address],
     ["Old bike", (e) => e.brand + " " + e.modelName], ["Year", (e) => e.makeYear], ["Reg no", (e) => e.regNo], ["Valuation", (e) => money(e.valuation || 0)], ["Additional", (e) => money(e.additional || 0)],
-    ["Total", (e) => money(e.total ?? e.valuation ?? 0)], ["Blue book", (e) => e.blueBookHolder], ["Transfer", (e) => e.ownership === "yes" ? "Yes" : "No"]]
+    ["Total", (e) => money(e.total ?? e.valuation ?? 0)], ["Blue book", (e) => e.blueBookOther ? "Other: " + e.blueBookOther : e.blueBookHolder], ["Transfer", (e) => e.ownership === "yes" ? "Yes" : "No"]]
 });
 export const loadExchange = () => loadModels() && crud.load();
 export const resetExchange = () => crud.reset();

@@ -117,3 +117,76 @@ function makeOldPhotosPrivate() {
 function jsonResponse(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
+/* ===== Weekly backup and morning reminder =====
+ * Run setupTriggers() ONCE from the editor. The Google account of this script must be a member
+ * of the Firebase project, and appsscript.json must list the scopes given with the app. */
+const BACKUP_COLLECTIONS = ["exchange", "own", "ledger", "issues", "rms_staff", "activity"];
+const BACKUP_FOLDER_NAME = "RMS Backups";
+const KEEP_BACKUPS = 12;
+const REMINDER_EMAILS = "";   // e.g. "a@gmail.com,b@gmail.com" (empty = this script's own account)
+
+function setupTriggers() {
+  ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("weeklyBackup").timeBased().onWeekDay(ScriptApp.WeekDay.SATURDAY).atHour(20).inTimezone("Asia/Kathmandu").create();
+  ScriptApp.newTrigger("morningReminder").timeBased().everyDays(1).atHour(7).inTimezone("Asia/Kathmandu").create();
+}
+
+function readCollection(name) {
+  const rows = [];
+  let token = "";
+  do {
+    const res = UrlFetchApp.fetch("https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents/" + name +
+      "?pageSize=300" + (token ? "&pageToken=" + encodeURIComponent(token) : ""), { headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error("Cannot read " + name + " (code " + res.getResponseCode() + "): " + res.getContentText().slice(0, 300));
+    const page = JSON.parse(res.getContentText());
+    (page.documents || []).forEach((d) => {
+      const row = { id: d.name.split("/").pop() };
+      Object.keys(d.fields || {}).forEach((k) => (row[k] = plain(d.fields[k])));
+      rows.push(row);
+    });
+    token = page.nextPageToken || "";
+  } while (token);
+  return rows;
+}
+
+function plain(v) {
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(plain);
+  if ("mapValue" in v) { const o = {}; Object.keys(v.mapValue.fields || {}).forEach((k) => (o[k] = plain(v.mapValue.fields[k]))); return o; }
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("nullValue" in v) return "";
+  return v[Object.keys(v)[0]];
+}
+
+function weeklyBackup() {
+  const data = BACKUP_COLLECTIONS.map((name) => [name, readCollection(name)]);
+  const found = DriveApp.getFoldersByName(BACKUP_FOLDER_NAME);
+  const folder = found.hasNext() ? found.next() : DriveApp.createFolder(BACKUP_FOLDER_NAME);
+  const book = SpreadsheetApp.create("RMS backup " + Utilities.formatDate(new Date(), "Asia/Kathmandu", "yyyy-MM-dd HHmm"));
+  data.forEach(([name, rows], i) => {
+    const sheet = i ? book.insertSheet(name) : book.getSheets()[0].setName(name);
+    if (!rows.length) return;
+    const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+    const cell = (x) => {
+      let s = x === undefined ? "" : typeof x === "object" ? JSON.stringify(x) : String(x);
+      if (/^[=+\-@]/.test(s)) s = "'" + s;   // never let typed text run as a formula
+      return s.slice(0, 49000);
+    };
+    sheet.getRange(1, 1, rows.length + 1, keys.length).setNumberFormat("@").setValues([keys, ...rows.map((r) => keys.map((k) => cell(r[k])))]);
+  });
+  DriveApp.getFileById(book.getId()).moveTo(folder);
+  const files = [];
+  const all = folder.getFiles();
+  while (all.hasNext()) files.push(all.next());
+  files.sort((a, b) => b.getDateCreated() - a.getDateCreated()).slice(KEEP_BACKUPS).forEach((f) => f.setTrashed(true));
+}
+
+function morningReminder() {
+  const today = Utilities.formatDate(new Date(), "Asia/Kathmandu", "yyyy-MM-dd");
+  const due = [...readCollection("exchange"), ...readCollection("own")]
+    .filter((b) => b.ownership === "no" && b.followUpDate && b.followUpDate <= today);
+  if (!due.length) return;
+  const lines = due.map((b) => (b.customerName || b.sellerName || "-") + " | " + (b.mobile || "-") + " | " + b.brand + " " + b.modelName + " (" + b.regNo + ")" +
+    " | date " + b.followUpDate + (b.followUpRemarks ? " | " + b.followUpRemarks : ""));
+  MailApp.sendEmail(REMINDER_EMAILS || Session.getEffectiveUser().getEmail(), "RMS: " + due.length + " naamsari follow-up " + today, lines.join("\n"));
+}

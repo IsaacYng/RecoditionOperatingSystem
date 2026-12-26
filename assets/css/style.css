@@ -308,3 +308,36 @@ body:has(.modal:not([hidden])) .status:not([hidden]){position:fixed;z-index:110;
 .files button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:99px;padding:8px 14px;font-size:.85rem}
 .step{border-left:3px solid #ffa114;padding:2px 0 10px 12px;margin:8px 0}
 .step strong{text-transform:capitalize}.step small{display:block;color:var(--muted)}
+
+#menu-btn{position:relative}
+#menu-btn[data-count]:not([data-count=""])::after{content:attr(data-count);position:absolute;top:-5px;right:-5px;background:var(--err);color:#fff;border-radius:99px;font-size:.65rem;padding:1px 6px}
+.report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+
+/* Viewer */
+#lightbox{position:fixed;inset:0;z-index:110;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;background:#1b2427;padding:0;border:0;border-radius:0}
+.vw-top,.vw-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#003135;color:#fff;flex:none}
+.vw-top strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vw-bar{justify-content:center;flex-wrap:wrap;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.vw-top button,.vw-bar button,.vw-msg button{background:#fff;color:#0f1b2d;border:0;border-radius:99px;padding:8px 16px;font-weight:700;min-width:44px}
+.vw-bar button:disabled{opacity:.4}
+.vw-stage{flex:1;overflow:auto;touch-action:pan-x pan-y;padding:10px}
+.vw-page{margin:0 auto;width:100%}
+#lightbox .vw-page img,#lightbox .vw-page canvas{display:block;width:100%;height:auto;max-width:none;max-height:none;margin:0 0 10px;background:#fff}
+.vw-msg{color:#fff;text-align:center;padding:60px 16px}
+#uploading{z-index:120}
+#printArea{display:none}
+@media print{
+  body.viewer-print>*:not(#printArea){display:none!important}
+  body.viewer-print #printArea{display:block}
+  body.viewer-print #printArea,body.viewer-print #printArea *{visibility:visible}
+  #printArea img{display:block;max-width:100%;max-height:100vh;margin:0 auto;page-break-after:always}
+  #printArea img:last-child{page-break-after:auto}
+}
+
+/* the page sits in the middle of the screen, not at the top with an empty area below */
+#lightbox .vw-stage{display:flex;flex-direction:column;align-items:flex-start;background:#e6ebee}
+#lightbox .vw-page{margin:auto 0;flex:none}
+#lightbox .vw-page canvas,#lightbox .vw-page img{box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.vw-msg{color:var(--text)}
+.vw-bar{gap:6px}.vw-bar button{padding:8px 13px}
+.vw-bar{flex-wrap:nowrap;gap:5px;padding-left:6px;padding-right:6px;font-size:.85rem}.vw-bar button{padding:8px 9px;min-width:38px}

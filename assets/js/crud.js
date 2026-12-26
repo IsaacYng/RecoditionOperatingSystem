@@ -1,3 +1,4 @@
+import { logActivity } from "./log.js";
 import { trashPhoto } from "./photo.js";
 import { ask } from "./dialog.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
@@ -32,8 +33,9 @@ export function createCrud(cfg) {
 
   let photoInput = null, preview = null;
   if (cfg.photo) {
-    photoInput = h("input", { type: "file", accept: "image/*" });
+    photoInput = h("input", { type: "file", accept: "image/*,.heic,.heif" });
     preview = h("img", { class: "preview", alt: "", hidden: true });
+    preview.addEventListener("error", () => (preview.hidden = true)); // HEIC cannot be previewed before converting
     photoInput.addEventListener("change", () => {
       const f = photoInput.files[0];
       if (f) { preview.src = URL.createObjectURL(f); preview.hidden = false; }
@@ -78,6 +80,7 @@ export function createCrud(cfg) {
       data[f.name] = f.type === "number" ? Number(v) : v;
     }
     if (data.ownership === "yes") data.followUpDate = ""; // naamsari done: no reminder left
+    if (data.blueBookHolder !== "Other" && "blueBookOther" in data) data.blueBookOther = "";
     const bad = cfg.validate && cfg.validate(data);
     if (bad) return setMsg(msg, bad, "error");
     save.disabled = true;
@@ -105,8 +108,9 @@ export function createCrud(cfg) {
       const wasEdit = !!editingId;
       const oldPhoto = wasEdit && file && cfg.photo ? items.find((i) => i.id === editingId)?.[cfg.photo.url] : "";
       if (wasEdit) await updateDoc(doc(db, cfg.col, editingId), data);
-      if (oldPhoto) trashPhoto(oldPhoto);
       else { data.createdAt = serverTimestamp(); await addDoc(collection(db, cfg.col), data); }
+      if (oldPhoto) trashPhoto(oldPhoto);
+      logActivity(wasEdit ? "edited" : "added", cfg.col, data.regNo || data.note);
       closeForm();
       await load();
       setMsg(msg, wasEdit ? "Updated." : "Added.", "ok");
@@ -134,6 +138,7 @@ export function createCrud(cfg) {
     try {
       await (cfg.remove ? cfg.remove(item) : deleteDoc(doc(db, cfg.col, item.id)));
       if (cfg.photo) trashPhoto(item[cfg.photo.url]);
+      logActivity("deleted", cfg.col, item.regNo || item.note);
       items = items.filter((i) => i.id !== item.id);
       render(); cfg.onChange && cfg.onChange(items);
       setMsg(msg, "Deleted.", "ok");
