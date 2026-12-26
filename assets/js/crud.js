@@ -1,3 +1,4 @@
+import { trashPhoto } from "./photo.js";
 import { ask } from "./dialog.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
@@ -92,7 +93,8 @@ export function createCrud(cfg) {
       }
       const file = photoInput && photoInput.files[0];
       if (file) {
-        const up = await processPhoto(file, (t) => setMsg(msg, t, "loading"));
+        const up = await processPhoto(file, (t) => setMsg(msg, t, "loading"),
+          [data.customerName || data.sellerName, data.regNo].filter(Boolean).join(" - "));
         data[cfg.photo.url] = up.imageUrl;
         data[cfg.photo.id] = up.fileId;
       } else if (!editingId && cfg.photo) {
@@ -101,7 +103,9 @@ export function createCrud(cfg) {
       setMsg(msg, "Saving...", "loading");
       data.updatedAt = serverTimestamp();
       const wasEdit = !!editingId;
+      const oldPhoto = wasEdit && file && cfg.photo ? items.find((i) => i.id === editingId)?.[cfg.photo.url] : "";
       if (wasEdit) await updateDoc(doc(db, cfg.col, editingId), data);
+      if (oldPhoto) trashPhoto(oldPhoto);
       else { data.createdAt = serverTimestamp(); await addDoc(collection(db, cfg.col), data); }
       closeForm();
       await load();
@@ -129,6 +133,7 @@ export function createCrud(cfg) {
     if (!(await ask({ title: "Delete this " + cfg.noun + "?", text: "This cannot be undone.", ok: "Delete", danger: true }))) return;
     try {
       await (cfg.remove ? cfg.remove(item) : deleteDoc(doc(db, cfg.col, item.id)));
+      if (cfg.photo) trashPhoto(item[cfg.photo.url]);
       items = items.filter((i) => i.id !== item.id);
       render(); cfg.onChange && cfg.onChange(items);
       setMsg(msg, "Deleted.", "ok");

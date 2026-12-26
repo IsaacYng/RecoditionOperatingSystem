@@ -11,7 +11,7 @@ const MAX_BYTES = 1.5 * 1024 * 1024;                    // reject files larger t
 const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 function doGet() {
-  return jsonResponse({ success: true, message: "Apps Script running (v3 private photos)" });
+  return jsonResponse({ success: true, message: "Apps Script running (v4 private photos, names, delete)" });
 }
 
 function doPost(e) {
@@ -23,6 +23,7 @@ function doPost(e) {
     if (code !== 200) throw new Error("Unauthorized (code " + code + ").");
     if (data.action === "view") return viewPhoto(String(data.fileId || ""));
     if (!canUpload(data.idToken)) throw new Error("Unauthorized: your role cannot upload.");
+    if (data.action === "trash") return trashFile(String(data.fileId || ""));
     if (ALLOWED_MIME_TYPES.indexOf(data.mimeType) === -1) throw new Error("Only JPEG, PNG or WebP images are allowed.");
     if (!data.base64 || typeof data.base64 !== "string") throw new Error("Missing image data.");
 
@@ -30,8 +31,10 @@ function doPost(e) {
     const bytes = Utilities.base64Decode(cleanBase64);
     if (bytes.length > MAX_BYTES) throw new Error("File is too large.");
 
-    const safeName = String(data.fileName || "image").replace(/[^a-zA-Z0-9._-]/g, "_").substring(0, 80);
-    const blob = Utilities.newBlob(bytes, data.mimeType, Date.now() + "_" + safeName);
+    // "Customer name - Registration no. (date time).jpg", Nepali letters are kept
+    const base = String(data.fileName || "image").replace(/\.jpe?g$/i, "").replace(/[\\\/:*?"<>|\x00-\x1f]+/g, "-").substring(0, 100);
+    const stamp = Utilities.formatDate(new Date(), "Asia/Kathmandu", "yyyy-MM-dd HHmmss");
+    const blob = Utilities.newBlob(bytes, data.mimeType, base + " (" + stamp + ").jpg");
 
     const file = DriveApp.getFolderById(DRIVE_FOLDER_ID).createFile(blob);
 
@@ -74,14 +77,23 @@ function canUpload(idToken) {
   return active && !!fields.role && UPLOAD_ROLES.indexOf(fields.role.stringValue) !== -1;
 }
 
-/** Sends one photo, but only if it is inside the RMS folder. */
-function viewPhoto(fileId) {
+/** Returns a file only if it is inside the RMS folder, so nothing else in Drive can be touched. */
+function rmsFile(fileId) {
   let file;
   try { file = DriveApp.getFileById(fileId); } catch (e) { throw new Error("NOT_FOUND"); }
   const parents = file.getParents();
-  let inside = false;
-  while (parents.hasNext()) if (parents.next().getId() === DRIVE_FOLDER_ID) inside = true;
-  if (!inside) throw new Error("NOT_FOUND");
+  while (parents.hasNext()) if (parents.next().getId() === DRIVE_FOLDER_ID) return file;
+  throw new Error("NOT_FOUND");
+}
+
+function trashFile(fileId) {
+  rmsFile(fileId).setTrashed(true);
+  return jsonResponse({ success: true });
+}
+
+/** Sends one photo to a signed-in user. */
+function viewPhoto(fileId) {
+  const file = rmsFile(fileId);
   if (file.isTrashed()) throw new Error("TRASHED");
   const blob = file.getBlob();
   return jsonResponse({ success: true, mimeType: blob.getContentType(), base64: Utilities.base64Encode(blob.getBytes()) });

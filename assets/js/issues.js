@@ -1,3 +1,4 @@
+import { trashPhoto } from "./photo.js";
 import { ask } from "./dialog.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db, auth } from "./firebase.js";
@@ -38,13 +39,14 @@ form.addEventListener("submit", async (e) => {
   if (!bike.value || !topic.value.trim() || !text.value.trim()) return setMsg(formMsg, "Fill bike, topic and description.", "error");
   send.disabled = true;
   try {
-    const up = proof.files[0] ? await processPhoto(proof.files[0], (t) => setMsg(formMsg, t, "loading")) : null;
+    const up = proof.files[0] ? await processPhoto(proof.files[0], (t) => setMsg(formMsg, t, "loading"), "Complaint - " + bike.selectedOptions[0].textContent + " - " + topic.value.trim()) : null;
     const data = {
       bikeId: bike.value, bikeName: bike.selectedOptions[0].textContent, topic: topic.value.trim(), text: text.value.trim(),
       proofUrl: up ? up.imageUrl : editing?.proofUrl || "", updatedAt: serverTimestamp()
     };
     if (mode === "resubmit") data.status = "open";
     if (editing) await updateDoc(doc(db, "issues", editing.id), data);
+    if (up && editing?.proofUrl) trashPhoto(editing.proofUrl);
     else await addDoc(collection(db, "issues"), { ...data, status: "open", reply: "", by: auth.currentUser.uid, createdAt: serverTimestamp() });
     close();
     await loadIssues();
@@ -63,9 +65,10 @@ async function change(id, status, askReply) {
   try { await updateDoc(doc(db, "issues", id), data); await loadIssues(); }
   catch (err) { setMsg(msg, "Could not update: " + (err.code || err.message), "error"); }
 }
-async function remove(id) {
+async function remove(id, proofUrl) {
   if (!(await ask({ title: "Delete this complaint?", text: "This cannot be undone.", ok: "Delete", danger: true }))) return;
-  try { await deleteDoc(doc(db, "issues", id)); await loadIssues(); }
+  try { await deleteDoc(doc(db, "issues", id));
+    trashPhoto(proofUrl); await loadIssues(); }
   catch (err) { setMsg(msg, "Could not delete: " + (err.code || err.message), "error"); }
 }
 
@@ -77,7 +80,7 @@ function actions(c) {
     a.push(["Approve", () => change(c.id, "approved", true)], ["Reject", () => change(c.id, "rejected", true)]);
   if (mine && c.status === "approved") a.push(["Mark solved", () => change(c.id, "solved")]);
   if (mine && ["approved", "rejected"].includes(c.status)) a.push(["Resubmit", () => open(c, "resubmit")]);
-  if (admin) a.push(["Edit", () => open(c, "edit")], ["Delete", () => remove(c.id), true]);
+  if (admin) a.push(["Edit", () => open(c, "edit")], ["Delete", () => remove(c.id, c.proofUrl), true]);
   return a;
 }
 const cols = [["Topic", (c) => c.topic], ["Bike", (c) => c.bikeName], ["Status", (c) => h("span", { class: "badge " + c.status }, c.status)], ["Description", (c) => c.text], ["Showroom reply", (c) => c.reply]];

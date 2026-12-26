@@ -107,9 +107,9 @@ async function send(blob, fileName) {
 }
 
 /** Compress + upload in one step. Returns { fileId, imageUrl }. */
-export async function processPhoto(file, onStatus = () => {}) {
+export async function processPhoto(file, onStatus = () => {}, name = "") {
   onStatus("Compressing photo...");
   const blob = await compressImage(file);
   onStatus("Uploading photo (" + Math.round(blob.size / 1024) + " KB)...");
-  return uploadToDrive(blob, file.name);
+  return uploadToDrive(blob, name ? name + ".jpg" : file.name);
 }
