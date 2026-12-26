@@ -7,6 +7,7 @@ import { loadIssues, resetIssues } from "./issues.js";
 import { loadFollow, loadReports, watchIssues, stopWatch } from "./tools.js";
 import { loadOwn, resetOwn } from "./own.js";
 import "./dropdown.js";
+import "./shell.js";
 import { startLive, stopLive } from "./live.js";
 import { disconnectDos } from "./models.js";
 import { loadDashboard } from "./dashboard.js";
@@ -37,6 +38,7 @@ function show(id) {
   document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("active", b.dataset.sec === id));
   $("page-title").textContent = SECTIONS[id].title;
   closeDrawer();
+  try { sessionStorage.setItem("rms-page", id); } catch (e) { /* storage blocked */ }
   SECTIONS[id].load();
 }
 document.querySelectorAll("[data-sec]").forEach((b) => b.prepend(icon(b.dataset.sec)));
@@ -69,10 +71,12 @@ onAuthStateChanged(auth, async (user) => {
   }
   session.role = role;
   session.root = user.uid === ROOT_ADMIN_UID;
-  document.querySelectorAll("[data-sec]").forEach((b) => (b.hidden = !canSee(b.dataset.sec)));
+  document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("locked", !canSee(b.dataset.sec)));
   $("who").textContent = user.email + " (" + ROLES[role] + ")";
   $("login").hidden = true; $("app").hidden = false;
-  show("secDashboard");
+  let last = null;
+  try { last = sessionStorage.getItem("rms-page"); } catch (e) { /* storage blocked */ }
+  show(SECTIONS[last] ? last : "secDashboard");
   watchIssues();
   startLive(() => { const open = Object.keys(SECTIONS).find((k) => !$(k).hidden); if (open) SECTIONS[open].load(); });
 });
@@ -96,5 +100,6 @@ $("logout").addEventListener("click", async () => {
   await disconnectDos();
   await signOut(auth);
   await clearCache();
+  try { sessionStorage.removeItem("rms-page"); } catch (e) { /* storage blocked */ }
   location.reload();
 });

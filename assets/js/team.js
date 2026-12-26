@@ -1,7 +1,7 @@
 import { collection, getDocs, doc, setDoc, updateDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth, db, secondaryAuth } from "./firebase.js";
-import { h, btn, setMsg, session, ROLES } from "./ui.js";
+import { h, btn, setMsg, session, ROLES, skeleton } from "./ui.js";
 
 const msg = h("div", { class: "status", hidden: true });
 const list = h("div", { class: "panel" });
@@ -50,7 +50,8 @@ form.addEventListener("submit", async (e) => {
 function row(id, p) {
   const off = p.active === false, isAdmin = p.role === "admin";
   const acts = h("div", { class: "row-actions" });
-  if (id !== auth.currentUser.uid && (session.root || !isAdmin)) {
+  const boss = session.role === "admin";
+  if (boss && id !== auth.currentUser.uid && (session.root || !isAdmin)) {
     const pick = roleSelect(p.role);
     pick.addEventListener("change", async () => {
       try { await updateDoc(doc(db, "rms_staff", id), { role: pick.value, updatedAt: serverTimestamp() }); await load(); }
@@ -62,7 +63,7 @@ function row(id, p) {
       catch (err) { setMsg(msg, "Could not update: " + (err.code || err.message), "error"); }
     }));
   }
-  acts.append(btn("Reset password", "", async () => {
+  if (boss) acts.append(btn("Reset password", "", async () => {
     try { await sendPasswordResetEmail(auth, p.email); setMsg(msg, "Password reset email sent to " + p.email + ".", "ok"); }
     catch (err) { setMsg(msg, "Could not send: " + (err.code || err.message), "error"); }
   }));
@@ -72,6 +73,8 @@ function row(id, p) {
 }
 
 async function load() {
+  if (!list.childElementCount) list.replaceChildren(skeleton());
+  form.hidden = session.role !== "admin";
   const fresh = roleSelect("viewer");
   role.replaceChildren(...fresh.children);
   role.value = "viewer";

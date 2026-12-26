@@ -17,14 +17,13 @@ const crud = createCrud({
     { name: "salePrice", label: "Sale price (Rs.)", type: "number", min: 0, step: "any" },
     { section: "Blue book & ownership", name: "blueBookHolder", label: "Who holds the blue book", type: "select", options: ["Seller", "Yatayat", "Recondition", "Other"].map((o) => [o, o]) },
     { name: "ownership", label: "Ownership transferred", type: "select", options: [["no", "No"], ["yes", "Yes"]] },
-    { name: "followUpDate", label: "Follow-up date", type: "date", showIf: (v) => v.ownership === "no" },
-    { name: "followUpRemarks", label: "Follow-up remarks", type: "textarea", showIf: (v) => v.ownership === "no" }
   ],
   photo: { label: "Blue book photo", url: "blueBookUrl", id: "blueBookId" },
+  unique: [["regNo", "Registration no.", ["own", "exchange"]]],
   searchKeys: ["sellerName", "mobile", "brand", "modelName", "regNo"],
   cols: [["Seller", (e) => e.sellerName], ["Mobile", (e) => e.mobile], ["Bike", (e) => e.brand + " " + e.modelName], ["Year", (e) => e.makeYear], ["Reg no", (e) => e.regNo],
     ["Buy", (e) => money(e.valuation || 0)], ["Cost", (e) => money(e.expense || 0)], ["Sale", (e) => e.salePrice ? money(e.salePrice) : ""],
-    ["Blue book", (e) => e.blueBookHolder], ["Transfer", (e) => e.ownership === "yes" ? "Yes" : "No"], ["Follow-up", (e) => e.followUpDate]]
+    ["Blue book", (e) => e.blueBookHolder], ["Transfer", (e) => e.ownership === "yes" ? "Yes" : "No"]]
 });
 export const loadOwn = () => crud.load();
 export const resetOwn = () => crud.reset();

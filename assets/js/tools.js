@@ -1,49 +1,47 @@
-import { collection, query, where, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { ask, toast } from "./dialog.js";
+import { collection, query, where, getDocs, onSnapshot, updateDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { h, btn, money, session, canSee, table } from "./ui.js";
+import { h, btn, money, session, canSee, canWrite, table, skeleton } from "./ui.js";
 import { APP_NAME, BUSINESS_NAME } from "./config.js";
 
 const all = async (col) => (await getDocs(collection(db, col))).docs.map((d) => d.data());
 const today = () => new Date().toLocaleDateString("en-CA");
-const total = (e) => e.total ?? e.valuation ?? 0;
-const due = (e) => e.payment === "received" ? 0 : Math.max(total(e) - (e.paidAmount || 0), 0);
 const bike = (e) => e.brand + " " + e.modelName + " (" + e.regNo + ")";
 const phone = (n) => { const d = String(n || "").replace(/\D/g, ""); return d.length === 10 ? "977" + d : d; };
-const link = (label, href) => h("a", { class: "btn", href, target: href.startsWith("tel:") ? "_self" : "_blank", rel: "noopener" }, label);
-const wa = (num, text) => link("WhatsApp", "https://wa.me/" + num + "?text=" + encodeURIComponent(text));
-const rowOf = (t, sub, acts) => h("div", { class: "row" }, h("div", { class: "info" }, h("strong", {}, t), h("div", { class: "muted" }, sub)), h("div", { class: "row-actions" }, acts));
 
-/* ---- Follow-up ---- */
+/* ---- Follow-up (naamsari only) ---- */
+let chosen = null;
+const fDate = h("input", { type: "date" }), fNote = h("textarea", { maxlength: 300 }), fTitle = h("h3", {});
+const fForm = h("form", { class: "panel modal", hidden: true }, fTitle, h("label", {}, "Follow-up date", fDate), h("label", {}, "Remarks", fNote),
+  h("p", {}, h("button", { class: "btn", type: "submit" }, "Save"), btn("Cancel", "", () => (fForm.hidden = true))));
+async function save(e, data) {
+  try { await updateDoc(doc(db, e.col, e.id), { ...data, updatedAt: serverTimestamp() }); fForm.hidden = true; await loadFollow(); }
+  catch (err) { toast("Could not save: " + (err.code || err.message), "error"); }
+}
+fForm.addEventListener("submit", (ev) => { ev.preventDefault(); save(chosen, { followUpDate: fDate.value, followUpRemarks: fNote.value.trim() }); });
+function edit(e) {
+  chosen = e; fTitle.textContent = "Follow-up: " + e.regNo; fDate.value = e.followUpDate || ""; fNote.value = e.followUpRemarks || ""; fForm.hidden = false;
+}
+document.getElementById("secFollow").append(fForm);
+const who = (e) => e.col === "own" ? e.sellerName : e.customerName;
+function actions(e) {
+  const a = [];
+  if (canWrite(e.col)) a.push(["Set follow-up", () => edit(e)], ["Naamsari done", async () => (await ask({ title: "Naamsari done?", text: "Mark " + e.regNo + " ownership as transferred.", ok: "Yes, done" })) && save(e, { ownership: "yes", followUpDate: "" })]);
+  if (e.mobile) a.push(["Call", () => (location.href = "tel:" + e.mobile)], ["WhatsApp", () => open("https://wa.me/" + phone(e.mobile) + "?text=" + encodeURIComponent("Namaste " + (who(e) || "") + " ji, " + bike(e) + " ko naamsari baki xa. " + BUSINESS_NAME), "_blank", "noopener")]);
+  return a;
+}
 export async function loadFollow() {
   const box = document.getElementById("follow-root");
-  box.replaceChildren(h("div", { class: "muted" }, "Loading..."));
+  if (!box.querySelector("table, .empty")) box.replaceChildren(skeleton());
   try {
-    const ex = await all("exchange");
-    const books = ex.filter((e) => e.ownership === "no").sort((a, b) => (a.followUpDate || "9").localeCompare(b.followUpDate || "9"));
-    const pay = ex.filter((e) => due(e) > 0);
-    const act = (e, text) => e.mobile ? [["Call", () => (location.href = "tel:" + e.mobile)], ["WhatsApp", () => open("https://wa.me/" + phone(e.mobile) + "?text=" + encodeURIComponent(text), "_blank", "noopener")]] : [];
-    box.replaceChildren(
-      h("h3", {}, "Blue book / naamsari"),
-      table([["Date", (e) => !e.followUpDate ? "" : e.followUpDate <= today() ? "DUE " + e.followUpDate : e.followUpDate], ["Customer", (e) => e.customerName], ["Mobile", (e) => e.mobile], ["Bike", bike], ["Blue book", (e) => e.blueBookHolder], ["Remarks", (e) => e.followUpRemarks]],
-        books, (e) => act(e, "Namaste " + (e.customerName || "") + " ji, " + bike(e) + " ko naamsari baki xa. " + BUSINESS_NAME), "secFollow", "No pending naamsari."),
-      h("h3", {}, "Payment from recondition: " + money(pay.reduce((s, e) => s + due(e), 0))),
-      table([["Bike", bike], ["Customer", (e) => e.customerName], ["Baki", (e) => money(due(e))]], pay,
-        (e) => [["WhatsApp", () => open("https://wa.me/?text=" + encodeURIComponent(bike(e) + " ko baki payment " + money(due(e)) + " xa. " + BUSINESS_NAME), "_blank", "noopener")]], "secLedger", "No pending payment."));
+    const get = async (col) => (await getDocs(collection(db, col))).docs.map((d) => ({ id: d.id, col, ...d.data() }));
+    const books = [...(await get("exchange")), ...(await get("own"))].filter((e) => e.ownership === "no")
+      .sort((a, b) => (a.followUpDate || "9").localeCompare(b.followUpDate || "9"));
+    box.replaceChildren(h("h3", {}, "Naamsari baki: " + books.length),
+      table([["Date", (e) => !e.followUpDate ? "Not set" : e.followUpDate <= today() ? "DUE " + e.followUpDate : e.followUpDate], ["Source", (e) => e.col === "own" ? "Own stock" : "Exchange"],
+        ["Name", who], ["Mobile", (e) => e.mobile], ["Bike", bike], ["Blue book", (e) => e.blueBookHolder], ["Remarks", (e) => e.followUpRemarks]],
+        books, actions, "secFollow", "No pending naamsari."));
   } catch (err) { box.replaceChildren(h("div", { class: "status error" }, "Could not load: " + (err.code || err.message))); }
-}
-
-/* ---- Exchange slip (Print / Save as PDF) ---- */
-export function printSlip(e) {
-  document.getElementById("slip")?.remove();
-  const rows = [["Customer", e.customerName], ["Address", e.address], ["Mobile", [e.mobile, e.altMobile].filter(Boolean).join(", ")], ["New model", e.newModel], ["Chassis no.", e.chassisNo],
-    ["Old bike", e.brand + " " + e.modelName], ["Make year", e.makeYear], ["Registration no.", e.regNo], ["Valuation", money(e.valuation || 0)],
-    ["Additional (offer)", money(e.additional || 0)], ["Total", money(total(e))], ["Blue book with", e.blueBookHolder], ["Ownership transferred", e.ownership === "yes" ? "Yes" : "No"]];
-  document.body.append(h("div", { id: "slip" }, h("h2", {}, BUSINESS_NAME), h("h3", {}, "Exchange Slip"), h("p", {}, "Date: " + today()),
-    h("table", {}, rows.map(([k, v]) => h("tr", {}, h("th", {}, k), h("td", {}, String(v || "-"))))),
-    h("div", { class: "signs" }, h("span", {}, "Customer signature"), h("span", {}, "Authorized signature"))));
-  document.body.classList.add("slip-print");
-  addEventListener("afterprint", () => { document.body.classList.remove("slip-print"); document.getElementById("slip")?.remove(); }, { once: true });
-  window.print();
 }
 
 /* ---- Excel (CSV) download ---- */
@@ -60,10 +58,10 @@ async function download(col) {
     const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: col + "-" + today() + ".csv" });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  } catch (err) { alert("Download failed: " + (err.code || err.message)); }
+  } catch (err) { toast("Download failed: " + (err.code || err.message), "error"); }
 }
 export function loadReports() {
-  const list = [["exchange", "Exchange", "secExchange"], ["items", "Stock", "secStock"], ["ledger", "Ledger", "secLedger"], ["issues", "Complaints", "secIssues"], ["own", "Own stock", "secOwn"]];
+  const list = [["exchange", "Exchange", "secExchange"], ["ledger", "Ledger", "secLedger"], ["issues", "Complaints", "secIssues"], ["own", "Own stock", "secOwn"]];
   document.getElementById("report-root").replaceChildren(h("div", { class: "row-actions" },
     list.filter(([, , s]) => canSee(s)).map(([c, l]) => btn("Download " + l + " (Excel)", "btn", () => download(c)))));
 }

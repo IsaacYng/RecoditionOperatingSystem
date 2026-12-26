@@ -32,11 +32,9 @@ function drawChassis() {
 }
 const fail = (e) => (state.textContent = " DOS: " + (e.code || e.message));
 
-onAuthStateChanged(auth, (user) => {
-  subs.forEach((stop) => stop()); subs = [];
-  stock.inventory = []; stock.hh_inventory = []; chalans = []; chassis.replaceChildren(); state.textContent = "";
-  linkBtn.textContent = user ? "Disconnect DOS" : "Connect DOS (live)";
-  if (!user) return;
+// DOS data is downloaded only when the Exchange page is opened, so other pages start faster
+function listen() {
+  if (subs.length || !auth.currentUser) return;
   subs = ["inventory", "hh_inventory"].map((c) => onSnapshot(collection(dos, c), (s) => { stock[c] = s.docs.map((d) => d.data()); drawChassis(); }, fail));
   subs.push(onSnapshot(collection(dos, "chalans"), (s) => (chalans = s.docs.map((d) => d.data())), fail));
   subs.push(onSnapshot(collection(dos, "bikes"), (s) => {
@@ -45,6 +43,14 @@ onAuthStateChanged(auth, (user) => {
     fill(names);
     if (canWrite("exchange")) setDoc(doc(db, "settings", "models"), { names, updatedAt: serverTimestamp() }).catch(() => {});
   }, fail));
+}
+
+onAuthStateChanged(auth, (user) => {
+  subs.forEach((stop) => stop()); subs = [];
+  stock.inventory = []; stock.hh_inventory = []; chalans = []; chassis.replaceChildren(); state.textContent = "";
+  linkBtn.textContent = user ? "Disconnect DOS" : "Connect DOS (live)";
+  if (!user) return;
+  if (!document.getElementById("secExchange").hidden) listen();
 });
 
 form.addEventListener("submit", async (e) => {
@@ -95,5 +101,6 @@ export const disconnectDos = () => auth.currentUser && signOut(auth);
 
 export async function loadModels() {
   linkBtn.hidden = !canWrite("exchange");
+  if (canWrite("exchange")) listen();
   try { const s = await getDoc(doc(db, "settings", "models")); if (s.exists() && !auth.currentUser) fill(s.data().names || []); } catch (e) { /* typing still works */ }
 }

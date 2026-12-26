@@ -62,30 +62,6 @@
       <section id="secStock" class="sec" hidden>
         <h2>Stock</h2>
         <div id="total-stock"></div>
-        <h3>Other stock</h3>
-        <div class="toolbar">
-          <input id="search" type="search" placeholder="Search items...">
-          <select id="filter"><option value="all">All</option><option value="available">Available</option><option value="sold">Sold</option></select>
-          <button id="add-btn" class="btn" type="button">+ Add item</button>
-        </div>
-        <div id="form-panel" class="panel modal" hidden>
-          <h3 id="form-title">Add item</h3>
-          <form id="item-form">
-            <label>Title <input id="title" type="text" required maxlength="120"></label>
-            <label>Buy price (Rs.) <input id="buyPrice" type="number" min="0" step="any"></label>
-            <label>Repair / other cost (Rs.) <input id="expense" type="number" min="0" step="any"></label>
-            <label>Sale price (Rs.) <input id="price" type="number" min="0" step="any" required></label>
-            <label>Description <textarea id="description" maxlength="500"></textarea></label>
-            <label>Status <select id="status"><option value="available">Available</option><option value="sold">Sold</option></select></label>
-            <label>Photo <input id="photo" type="file" accept="image/*"></label>
-            <img id="preview" alt="Preview" hidden>
-            <p><button id="save" class="btn" type="submit">Add item</button> <button id="cancel" type="button">Cancel</button></p>
-          </form>
-        </div>
-        <div id="msg" class="status" hidden></div>
-        <div id="count" class="count"></div>
-        <div id="list"></div>
-        <div class="center"><button id="more" class="btn" type="button" hidden>Load more</button></div>
       </section>
 
       <section id="secOwn" class="sec" hidden>

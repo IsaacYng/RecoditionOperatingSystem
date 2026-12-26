@@ -6,11 +6,11 @@ import { canSee } from "./ui.js";
 let stops = [], timer = null;
 export function startLive(refresh) {
   stopLive();
-  const sources = [["exchange", "secExchange"], ["ledger", "secLedger"], ["items", "secStock"], ["own", "secOwn"], ["issues", "secIssues"]];
+  const sources = [["exchange", "secExchange"], ["ledger", "secLedger"], ["own", "secOwn"], ["issues", "secIssues"]];
   const later = () => {
     clearTimeout(timer);
     // wait while a popup or menu is open, so nothing is pulled from under the user
-    timer = setTimeout(() => (document.querySelector(".modal:not([hidden]), #menu, #dd") ? later() : refresh()), 700);
+    timer = setTimeout(() => (document.querySelector(".modal:not([hidden]), #menu, #dd, #dialog") ? later() : refresh()), 700);
   };
   stops = sources.filter(([, sec]) => canSee(sec)).map(([col]) => {
     let first = true;

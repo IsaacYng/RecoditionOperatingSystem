@@ -1,6 +1,7 @@
+import { ask } from "./dialog.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db, auth } from "./firebase.js";
-import { h, btn, setMsg, session, canWrite, table, showPhoto } from "./ui.js";
+import { h, btn, setMsg, session, canWrite, table, showPhoto, skeleton } from "./ui.js";
 import { processPhoto } from "./drive-upload.js";
 
 const msg = h("div", { class: "status", hidden: true });
@@ -55,7 +56,7 @@ form.addEventListener("submit", async (e) => {
 async function change(id, status, askReply) {
   const data = { status, updatedAt: serverTimestamp() };
   if (askReply) {
-    const reply = prompt("Reply (optional):", "");
+    const reply = await ask({ title: status === "approved" ? "Approve complaint" : "Reject complaint", text: "Reply to recondition", ok: status === "approved" ? "Approve" : "Reject", input: true });
     if (reply === null) return;
     data.reply = reply.trim();
   }
@@ -63,7 +64,7 @@ async function change(id, status, askReply) {
   catch (err) { setMsg(msg, "Could not update: " + (err.code || err.message), "error"); }
 }
 async function remove(id) {
-  if (!confirm("Delete this complaint? This cannot be undone.")) return;
+  if (!(await ask({ title: "Delete this complaint?", text: "This cannot be undone.", ok: "Delete", danger: true }))) return;
   try { await deleteDoc(doc(db, "issues", id)); await loadIssues(); }
   catch (err) { setMsg(msg, "Could not delete: " + (err.code || err.message), "error"); }
 }
@@ -84,6 +85,7 @@ const cols = [["Topic", (c) => c.topic], ["Bike", (c) => c.bikeName], ["Status",
 export async function loadIssues() {
   addBtn.hidden = !canWrite("issues");
   setMsg(msg, "");
+  if (!list.childElementCount) list.replaceChildren(skeleton());
   const get = (col) => getDocs(query(collection(db, col), orderBy("createdAt", "desc"), limit(300)));
   try {
     if (canWrite("issues")) {
@@ -92,7 +94,7 @@ export async function loadIssues() {
     }
     const snap = await get("issues");
     list.replaceChildren(table(cols, snap.docs.map((d) => ({ id: d.id, ...d.data() })), actions, "secIssues", "No complaints yet."));
-  } catch (err) { setMsg(msg, "Could not load: " + (err.code || err.message), "error"); }
+  } catch (err) { list.replaceChildren(); setMsg(msg, "Could not load: " + (err.code || err.message), "error"); }
 }
 document.getElementById("issues-root").append(h("div", { class: "toolbar" }, addBtn), form, msg, list);
 export const resetIssues = () => { list.replaceChildren(); close(); setMsg(msg, ""); };

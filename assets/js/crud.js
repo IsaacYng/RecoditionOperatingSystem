@@ -1,6 +1,7 @@
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { ask } from "./dialog.js";
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { h, btn, setMsg, session, canWrite, table, showPhoto } from "./ui.js";
+import { h, btn, setMsg, session, canWrite, table, showPhoto, skeleton } from "./ui.js";
 import { processPhoto } from "./drive-upload.js";
 
 /** Generic add / edit / delete / search list used by Exchange and Ledger. */
@@ -75,10 +76,20 @@ export function createCrud(cfg) {
       const v = inputs[f.name].value.trim();
       data[f.name] = f.type === "number" ? Number(v) : v;
     }
+    if (data.ownership === "yes") data.followUpDate = ""; // naamsari done: no reminder left
     const bad = cfg.validate && cfg.validate(data);
     if (bad) return setMsg(msg, bad, "error");
     save.disabled = true;
     try {
+      const clean = (v) => String(v || "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+      for (const [key, label, cols] of cfg.unique || []) {
+        if (!clean(data[key])) continue;
+        for (const col of cols) {
+          const hit = (await getDocs(collection(db, col))).docs.find((d) => d.id !== editingId && !d.data().sold && clean(d.data()[key]) === clean(data[key]))
+            || (key === "chassisNo" && (await getDocs(collection(db, col))).docs.find((d) => d.id !== editingId && clean(d.data()[key]) === clean(data[key])));
+          if (hit) return setMsg(msg, "Duplicate: " + label + " " + data[key] + " is already saved in " + (col === "own" ? "Own Stock" : "Exchange") + ".", "error");
+        }
+      }
       const file = photoInput && photoInput.files[0];
       if (file) {
         const up = await processPhoto(file, (t) => setMsg(msg, t, "loading"));
@@ -115,7 +126,7 @@ export function createCrud(cfg) {
     count.textContent = items.length ? "Showing " + shown.length + " of " + items.length : "";
   }
   async function remove(item) {
-    if (!confirm("Delete this " + cfg.noun + "? This cannot be undone.")) return;
+    if (!(await ask({ title: "Delete this " + cfg.noun + "?", text: "This cannot be undone.", ok: "Delete", danger: true }))) return;
     try {
       await (cfg.remove ? cfg.remove(item) : deleteDoc(doc(db, cfg.col, item.id)));
       items = items.filter((i) => i.id !== item.id);
@@ -130,7 +141,8 @@ export function createCrud(cfg) {
   function load() {
     addBtn.hidden = !canWrite(cfg.col);
     if (stop) { render(); return ready; }
-    count.textContent = "Loading...";
+    count.textContent = "";
+    list.replaceChildren(skeleton());
     ready = new Promise((done) => {
       stop = onSnapshot(query(collection(db, cfg.col), orderBy(cfg.sort || "createdAt", "desc"), limit(500)), { includeMetadataChanges: true }, (snap) => {
         if (snap.metadata?.fromCache && !snap.size && navigator.onLine) return;
