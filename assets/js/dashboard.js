@@ -1,3 +1,4 @@
+import { account } from "./account.js";
 import { collection, query, where, getDocs, getCountFromServer } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
 import { $, h, money, canSee, skeleton } from "./ui.js";
@@ -12,13 +13,13 @@ export async function loadDashboard() {
     const none = Promise.resolve(null);
     const [exN, paid, followN, openN, ledgerN, stock] = await Promise.all([
       count("exchange"),
-      count("exchange", where("payment", "==", "received")),
+      Promise.all(["exchange", "ledger"].map((c) => getDocs(collection(db, c)))).then(([a, b]) => account(a.docs.map((x) => ({ id: x.id, ...x.data() })), b.docs.map((x) => x.data())).baki),
       Promise.all(["exchange", "own"].map((c) => count(c, where("followUpDate", ">", ""), where("followUpDate", "<=", new Date().toLocaleDateString("en-CA"))))).then(([a, b]) => a + b),
       count("issues", where("status", "==", "open")),
       canSee("secLedger") ? count("ledger") : none,
       canSee("secStock") ? Promise.all([getDocs(collection(db, "exchange")), getDocs(collection(db, "own"))]) : none
     ]);
-    const out = [stat("Exchange records", exN), stat("Payments not complete", exN - paid), stat("Naamsari follow-ups due", followN), stat("Open complaints", openN)];
+    const out = [stat("Exchange records", exN), stat("Baki from recondition", money(paid)), stat("Naamsari follow-ups due", followN), stat("Open complaints", openN)];
     if (ledgerN !== null) out.push(stat("Ledger entries", ledgerN));
     if (stock) {
       const [ex, own] = stock.map((s) => s.docs.map((x) => x.data()));

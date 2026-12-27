@@ -8,6 +8,7 @@ import { loadReports, watchIssues, stopWatch } from "./tools.js";
 import { loadOwn, resetOwn } from "./own.js";
 import "./dropdown.js";
 import "./shell.js";
+import "./password.js";
 import { startLive, stopLive } from "./live.js";
 import { disconnectDos } from "./models.js";
 import { loadFollow, watchFollow, stopFollow } from "./follow.js";
@@ -41,6 +42,7 @@ function show(id) {
   document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("active", b.dataset.sec === id));
   $("page-title").textContent = SECTIONS[id].title;
   closeDrawer();
+  document.querySelector("#app .container").scrollTop = 0;
   try { sessionStorage.setItem("rms-page", id); } catch (e) { /* storage blocked */ }
   SECTIONS[id].load();
 }

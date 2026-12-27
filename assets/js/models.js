@@ -14,10 +14,10 @@ const stock = { inventory: [], hh_inventory: [] };
 let subs = [], chalans = [];
 const fill = (names) => models.replaceChildren(...names.map((n) => h("option", { value: n })));
 const msg = h("div", { class: "status", hidden: true });
-const email = h("input", { type: "email", required: true, autocomplete: "username" });
-const pass = h("input", { type: "password", required: true, autocomplete: "current-password" });
+const email = h("input", { type: "email", placeholder: "name@example.com", required: true, autocomplete: "username" });
+const pass = h("input", { type: "password", placeholder: "Your DOS password", required: true, autocomplete: "current-password" });
 const go = h("button", { class: "btn", type: "submit" }, "Connect");
-const form = h("form", { class: "panel modal", hidden: true }, h("h3", {}, "Connect Bajaj DOS"),
+const form = h("form", { class: "panel modal dos-form", hidden: true }, h("h3", {}, "Connect Bajaj DOS"),
   h("div", { class: "muted" }, "Log in once on this device. The password is not saved."),
   h("label", {}, "DOS email", email), h("label", {}, "DOS password", pass), msg,
   h("p", {}, go, btn("Close", "", () => { form.reset(); form.hidden = true; })));

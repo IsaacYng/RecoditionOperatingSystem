@@ -1,3 +1,4 @@
+import { account, counts } from "./account.js";
 // Monthly report, one bike's timeline and the activity log
 import { collection, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
@@ -22,12 +23,12 @@ async function report() {
     const came = ex.filter((e) => inMonth(day(e.createdAt)));
     const sold = [...ex, ...own].filter((b) => b.sold && inMonth(b.soldDate));
     const cost = (b) => (b.col === "own" ? b.valuation || 0 : total(b)) + (b.expense || 0);
-    const paid = sum(ledger.filter((l) => l.type === "credit" && inMonth(l.date)), (l) => l.amount);
+    const paid = sum(ledger.filter((l) => l.type === "credit" && counts(l) && inMonth(l.date)), (l) => l.amount);
     out.replaceChildren(h("div", { class: "report-grid" },
       stat("Exchange bikes", came.length), stat("Exchange value", money(sum(came, total))),
       stat("Own bikes bought", own.filter((b) => inMonth(day(b.createdAt))).length), stat("Bikes sold", sold.length),
       stat("Sales", money(sum(sold, (b) => b.salePrice))), stat("Profit", money(sum(sold.filter((b) => b.salePrice), (b) => b.salePrice - cost(b)))),
-      stat("Paid to showroom", money(paid)), stat("Baki to showroom (today)", money(sum(ex, (e) => Math.max(total(e) - (e.paidAmount || 0), 0))))));
+      stat("Paid to showroom", money(paid)), stat("Baki to showroom (today)", money(account(ex, ledger).baki))));
   } catch (err) { out.replaceChildren(h("div", { class: "status error" }, "Could not load: " + (err.code || err.message))); }
 }
 month.addEventListener("change", report);

@@ -43,7 +43,13 @@ service cloud.firestore {
     }
     match /ledger/{id} {
       allow read: if rmsAny();
-      allow create, update: if rmsRole() in ["admin", "showroom"];
+      // only recondition (or admin) can say "confirmed"; a changed amount has to be confirmed again
+      allow create: if rmsRole() == "admin" || (rmsRole() == "showroom" && request.resource.data.get("confirm", "") != "confirmed");
+      allow update: if rmsRole() == "admin"
+        || (rmsRole() == "showroom" && (request.resource.data.get("confirm", "") != "confirmed"
+          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(["confirm", "amount", "type", "date"])))
+        || (rmsRole() == "recondition" && resource.data.type == "credit" && request.resource.data.confirm in ["confirmed", "disputed"]
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["confirm", "confirmNote", "confirmedAt"]));
       allow delete: if rmsRole() == "admin";
     }
     match /issues/{id} {

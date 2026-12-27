@@ -10,6 +10,20 @@ const script = (src) => new Promise((ok, fail) => {
   document.head.append(s);
 });
 
+const ICONS = {
+  "Zoom out": "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M8 11h6", "Zoom in": "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M8 11h6M11 8v6",
+  Fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", Rotate: "M20 12a8 8 0 11-3-6.2M20 4v5h-5", Print: "M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7z",
+  Download: "M12 3v12M7 10l5 5 5-5M4 21h16", Close: "M6 6l12 12M18 6L6 18"
+};
+// a button with a drawn icon and, when wanted, its name under or beside it
+function action(label, fn, { text = label, cls = "" } = {}) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
+  Object.entries({ viewBox: "0 0 24 24", width: 22, height: 22, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }).forEach(([k, v]) => svg.setAttribute(k, v));
+  path.setAttribute("d", ICONS[label]);
+  svg.append(path);
+  return el("button", { type: "button", title: label, ariaLabel: label, className: cls, onclick: fn }, svg, ...(text ? [el("em", { textContent: text })] : []));
+}
+
 const reachable = async (url) => {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), 7000);
   try { await fetch(url + "?t=" + Date.now(), { mode: "no-cors", cache: "no-store", signal: stop.signal }); return true; }
@@ -32,11 +46,11 @@ export function openViewer(url, name = "Photo", mime = "image/jpeg") {
   const page = el("div", { className: "vw-page" });
   const stage = el("div", { className: "vw-stage" }, page);
   const level = el("span", { textContent: "100%" });
-  const setZoom = (z) => { zoom = Math.min(5, Math.max(1, z)); page.style.width = zoom * 100 + "%"; level.textContent = Math.round(zoom * 100) + "%"; };
+  const setZoom = (z) => { zoom = Math.min(5, Math.max(0.5, z)); page.style.width = zoom * 100 + "%"; level.textContent = Math.round(zoom * 100) + "%"; };
   const tool = (text, fn, title = text) => el("button", { type: "button", textContent: text, onclick: fn, title, ariaLabel: title });
-  const printBtn = tool("Print", print), saveBtn = tool("Download", download);
+  const printBtn = action("Print", print, { cls: "main" }), saveBtn = action("Download", download, { cls: "main" });
   // turns every page a quarter, so a wide page can fill a tall phone screen
-  const turnBtn = tool("\u21bb", () => {
+  const turnBtn = action("Rotate", () => {
     page.replaceChildren(...[...page.children].map((n) => {
       const w = n.naturalWidth || n.width, ht = n.naturalHeight || n.height;
       const c = el("canvas", { width: ht, height: w }), g = c.getContext("2d");
@@ -44,13 +58,29 @@ export function openViewer(url, name = "Photo", mime = "image/jpeg") {
       return c;
     }));
     setZoom(1);
-  }, "Rotate");
+  });
   const close = () => { attempt++; document.removeEventListener("keydown", key); box.remove(); };
   const key = (e) => e.key === "Escape" && close();
-  const box = el("div", { id: "lightbox" },
-    el("div", { className: "vw-top" }, el("strong", { textContent: name }), tool("\u2715", close, "Close")),
-    stage,
-    el("div", { className: "vw-bar" }, tool("\u2212", () => setZoom(zoom - 0.25), "Zoom out"), level, tool("+", () => setZoom(zoom + 0.25), "Zoom in"), turnBtn, printBtn, saveBtn));
+  const kind = mime === "application/pdf" ? "PDF" : mime.startsWith("image/") ? "Photo" : "File";
+  const info = el("small", { textContent: kind });
+  const count = el("span", { className: "vw-count" });
+  const fitBtn = action("Fit", () => setZoom(1));
+  const card = el("div", { className: "vw-card" },
+    el("div", { className: "vw-top" }, el("div", { className: "vw-name" }, el("strong", { textContent: name }), info), saveBtn, action("Close", close, { text: "", cls: "shut" })),
+    el("div", { className: "vw-frame" },
+      el("div", { className: "vw-status" }, count, level),
+      stage),
+    el("div", { className: "vw-bar" }, action("Zoom out", () => setZoom(zoom - 0.25)), action("Zoom in", () => setZoom(zoom + 0.25)), fitBtn, turnBtn, printBtn));
+  const box = el("div", { id: "lightbox", onclick: (e) => e.target === box && close() }, card);
+  // "page 2 / 5" follows the scrolling
+  const pageNow = () => {
+    const pages = [...page.children].filter((n) => /^(IMG|CANVAS)$/.test(n.tagName));
+    const middle = stage.getBoundingClientRect().top + stage.clientHeight / 2;
+    const at = pages.findIndex((n) => n.getBoundingClientRect().bottom >= middle);
+    count.textContent = pages.length ? (at < 0 ? pages.length : at + 1) + " / " + pages.length : "";
+  };
+  stage.addEventListener("scroll", pageNow, { passive: true });
+  new MutationObserver(pageNow).observe(page, { childList: true });
   box.setAttribute("role", "dialog");
   const distance = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   stage.addEventListener("touchstart", (e) => { if (e.touches.length === 2) pinch = distance(e.touches) / zoom; }, { passive: true });
@@ -69,6 +99,7 @@ export function openViewer(url, name = "Photo", mime = "image/jpeg") {
       const got = await fetchPhoto(url);
       if (mine !== attempt) return;
       src = got;
+      if (src.startsWith("data:")) info.textContent = kind + " \u00b7 " + ((src.length - src.indexOf(",")) * 0.75 / 1024).toFixed(1) + " KB";
       saveBtn.disabled = false;
       if (mime.startsWith("image/")) {
         const img = el("img", { alt: name });

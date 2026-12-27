@@ -122,7 +122,7 @@ export function createCrud(cfg) {
   function actions(item) {
     const a = [], url = cfg.photo && item[cfg.photo.url];
     if (url) a.push([cfg.photo.view || "View blue book", () => showPhoto(url)]);
-    (cfg.actions || []).forEach(([l, fn]) => a.push([l, () => fn(item)]));
+    (cfg.actions || []).forEach(([l, fn, when]) => { if (!when || when(item)) a.push([l, () => fn(item)]); });
     if (canWrite(cfg.col)) a.push(["Edit", () => openForm(item)]);
     if (session.role === "admin") a.push(["Delete", () => remove(item), true]);
     return a;
