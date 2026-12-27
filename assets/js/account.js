@@ -18,10 +18,19 @@ export function account(exchanges, ledger) {
   ].sort((a, b) => a.date.localeCompare(b.date) || a.at - b.at);
   // money not already counted on one bike
   let pool = add(credits.filter((l) => !known.has(l.exchangeId)), (l) => l.amount) + add(queue, (r) => Math.max(r.direct - r.total, 0));
+  queue.forEach((r) => (r.paid = Math.min(r.direct, r.total)));
+  // money marked for a mela settles that mela's bikes first
+  const marked = {};
+  credits.filter((l) => !known.has(l.exchangeId) && l.melaId).forEach((l) => (marked[l.melaId] = (marked[l.melaId] || 0) + (l.amount || 0)));
   queue.forEach((r) => {
-    const own = Math.min(r.direct, r.total), take = Math.min(pool, r.total - own);
+    const id = r.x?.melaId, take = Math.min(marked[id] || 0, r.total - r.paid);
+    if (take > 0) { marked[id] -= take; pool -= take; r.paid += take; }
+  });
+  // everything else (lump sums, and what a mela did not need) settles the oldest baki
+  queue.forEach((r) => {
+    const take = Math.min(pool, r.total - r.paid);
     pool -= take;
-    r.paid = own + take;
+    r.paid += take;
     r.due = r.total - r.paid;
   });
   const debit = add(queue, (r) => r.total);

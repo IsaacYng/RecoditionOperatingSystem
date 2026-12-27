@@ -64,7 +64,7 @@ export function createCrud(cfg) {
     title.textContent = (item ? "Edit " : "Add ") + cfg.noun;
     if (item) {
       editingId = item.id;
-      cfg.fields.forEach((f) => (inputs[f.name].value = item[f.name] ?? (f.options ? f.options[0][0] : "")));
+      cfg.fields.forEach((f) => (inputs[f.name].value = item[f.name] ?? (f.options && !f.blank ? f.options[0][0] : "")));
       if (cfg.photo && item[cfg.photo.url]) { preview.src = item[cfg.photo.url]; preview.hidden = false; }
     } else if (cfg.defaults) {
       Object.entries(cfg.defaults()).forEach(([k, v]) => (inputs[k].value = v));

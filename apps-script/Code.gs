@@ -121,7 +121,7 @@ function jsonResponse(obj) {
 /* ===== Weekly backup and morning reminder =====
  * Run setupTriggers() ONCE from the editor. The Google account of this script must be a member
  * of the Firebase project, and appsscript.json must list the scopes given with the app. */
-const BACKUP_COLLECTIONS = ["exchange", "own", "ledger", "issues", "rms_staff", "activity"];
+const BACKUP_COLLECTIONS = ["exchange", "own", "ledger", "issues", "rms_staff", "activity", "melas"];
 const BACKUP_FOLDER_NAME = "RMS Backups";
 const KEEP_BACKUPS = 12;
 const REMINDER_EMAILS = "";   // e.g. "a@gmail.com,b@gmail.com" (empty = this script's own account)

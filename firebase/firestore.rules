@@ -41,6 +41,11 @@ service cloud.firestore {
       allow read: if rmsAny();
       allow create: if rmsAny() && request.resource.data.by == request.auth.uid && request.resource.data.at == request.time;
     }
+    match /melas/{id} {
+      allow read: if rmsAny();
+      allow create, update: if rmsRole() in ["admin", "showroom"];
+      allow delete: if rmsRole() == "admin";
+    }
     match /ledger/{id} {
       allow read: if rmsAny();
       // only recondition (or admin) can say "confirmed"; a changed amount has to be confirmed again

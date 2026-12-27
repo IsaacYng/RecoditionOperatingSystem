@@ -3,7 +3,7 @@ import { collection, addDoc, serverTimestamp } from "https://www.gstatic.com/fir
 import { db, auth } from "./firebase.js";
 import { session } from "./ui.js";
 
-const NAMES = { exchange: "Exchange", own: "Own stock", ledger: "Ledger", issues: "Complaint", rms_staff: "Team" };
+const NAMES = { exchange: "Exchange", own: "Own stock", ledger: "Ledger", issues: "Complaint", rms_staff: "Team", melas: "Mela" };
 export function logActivity(action, col, label) {
   if (!auth.currentUser) return;
   addDoc(collection(db, "activity"), { at: serverTimestamp(), by: auth.currentUser.uid, email: auth.currentUser.email || "", role: session.role,

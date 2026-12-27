@@ -1,3 +1,4 @@
+import { melas, melaName } from "./mela.js";
 import { account, counts } from "./account.js";
 import { ask } from "./dialog.js";
 import { toast } from "./dialog.js";
@@ -52,7 +53,7 @@ const crud = createCrud({
   searchKeys: ["note", "date"],
   defaults: () => ({ date: today() }),
   validate: (d) => (((d.party = PARTY), (d.confirm = d.type === "credit" ? "pending" : ""), !d.date) ? "Date is required." : !(d.amount > 0) ? "Amount must be more than 0." : null),
-  cols: [["Date", (e) => e.date], ["Debit", (e) => e.type === "debit" ? money(e.amount) : ""], ["Credit", (e) => e.type === "credit" ? money(e.amount) : ""], ["Status", status], ["Note", (e) => e.note]],
+  cols: [["Date", (e) => e.date], ["Debit", (e) => e.type === "debit" ? money(e.amount) : ""], ["Credit", (e) => e.type === "credit" ? money(e.amount) : ""], ["Status", status], ["Mela", (e) => (e.melaId ? melaName(e.melaId) : "")], ["Note", (e) => e.note]],
   onChange: () => exchanges.length && drawSettle(),
   remove: async (e) => {
     const b = writeBatch(db);
@@ -132,6 +133,8 @@ const settleBox = h("div"), payMsg = h("div", { class: "status", hidden: true })
 const amt = h("input", { type: "number", min: 1, step: "any", required: true, inputmode: "numeric", placeholder: "e.g. 500000" });
 const when = h("input", { type: "date", required: true }), memo = h("input", { maxlength: 100, placeholder: "Optional" });
 const method = h("select", {}, ["Cash", "Bank", "Cheque", "Online"].map((m) => h("option", { value: m }, m)));
+const forMela = h("select", {});
+forMela.dataset.key = "melaId";
 const after = h("div", { class: "muted" }), saveBtn = h("button", { class: "btn", type: "submit" }, "Save payment");
 let baki = 0;
 const preview = () => {
@@ -142,11 +145,12 @@ amt.addEventListener("input", preview);
 const chip = (label, value) => btn(label, "", () => { amt.value = value(); preview(); });
 const payForm = h("form", { class: "panel modal", hidden: true }, h("h3", {}, "Payment received from recondition"), h("label", {}, "Amount (Rs.)", amt),
   h("div", { class: "files" }, chip("50,000", () => 50000), chip("1 lakh", () => 100000), chip("2 lakh", () => 200000), chip("5 lakh", () => 500000), chip("Full baki", () => baki || "")),
-  after, h("label", {}, "Date", when), h("label", {}, "Paid by", method), h("label", {}, "Note", memo), payMsg,
+  after, h("label", {}, "Which mela? (leave on Lump sum if not for one)", forMela), h("label", {}, "Date", when), h("label", {}, "Paid by", method), h("label", {}, "Note", memo), payMsg,
   h("p", {}, saveBtn, btn("Cancel", "", () => (payForm.hidden = true))));
 
 function pay() {
-  payForm.reset(); payForm.hidden = false; payMsg.hidden = true; when.value = today(); preview();
+  payForm.reset(); payForm.hidden = false;
+  forMela.replaceChildren(h("option", { value: "" }, "Lump sum (oldest baki first)"), ...melas.map((m) => h("option", { value: m.id }, m.name + " (" + m.start + ")"))); payMsg.hidden = true; when.value = today(); preview();
 }
 payForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -154,7 +158,7 @@ payForm.addEventListener("submit", async (e) => {
   if (!(n > 0) || !when.value) return;
   saveBtn.disabled = true;
   try {
-    await addDoc(collection(db, "ledger"), { date: when.value, party: PARTY, type: "credit", amount: n, method: method.value, confirm: "pending", ...(method.value === "Cheque" ? { cheque: "pending" } : {}),
+    await addDoc(collection(db, "ledger"), { date: when.value, party: PARTY, type: "credit", amount: n, method: method.value, melaId: forMela.value, confirm: "pending", ...(method.value === "Cheque" ? { cheque: "pending" } : {}),
       note: "Payment received (" + method.value + ")" + (memo.value.trim() ? " - " + memo.value.trim() : ""), createdAt: serverTimestamp() });
     logActivity("payment " + money(n), "ledger", method.value);
     payForm.hidden = true;

@@ -12,7 +12,9 @@ import "./password.js";
 import { startLive, stopLive } from "./live.js";
 import { disconnectDos } from "./models.js";
 import { loadFollow, watchFollow, stopFollow } from "./follow.js";
-import { loadMonthly, loadActivity } from "./extras.js";
+import { loadMonthly, loadActivity, loadTax } from "./extras.js";
+import { loadImport } from "./import.js";
+import { loadMelaPage, watchMelas, stopMelas } from "./mela.js";
 import { loadDashboard } from "./dashboard.js";
 import { loadStock, resetStock } from "./stock.js";
 import { loadExchange, resetExchange } from "./exchange.js";
@@ -31,8 +33,10 @@ const SECTIONS = {
   secLedger: { title: "Ledger", load: loadLedger },
   secIssues: { title: "Complaints", load: loadIssues },
   secFollow: { title: "Follow-up", load: loadFollow },
-  secReports: { title: "Reports", load: () => { loadReports(); loadMonthly(); } },
+  secReports: { title: "Reports", load: () => { loadReports(); loadMonthly(); loadTax(); } },
   secActivity: { title: "Activity", load: loadActivity },
+  secImport: { title: "Bulk Import", load: loadImport },
+  secMela: { title: "Mela", load: loadMelaPage },
   secTeam: { title: "Team", load: loadTeam }
 };
 
@@ -55,7 +59,8 @@ $("scrim").addEventListener("click", closeDrawer);
 async function loadRole(user) {
   if (user.uid === ROOT_ADMIN_UID) return "admin";
   const snap = await getDoc(doc(db, "rms_staff", user.uid));
-  if (!snap.exists() || snap.data().active === false) return null;
+  if (!snap.exists()) throw new Error("This login has no team record. Admin: create it again, or add rms_staff/" + user.uid + " in Firestore.");
+  if (snap.data().active === false) throw new Error("This account is disabled. Ask the admin.");
   const r = snap.data().role;
   return ROLES[r] ? r : "viewer"; // old "staff" accounts stay read-only until admin sets a role
 }
@@ -64,14 +69,18 @@ onAuthStateChanged(auth, async (user) => {
   if (!user) {
     session.role = null; session.root = false;
     $("login").hidden = false; $("app").hidden = true;
-    resetStock(); resetExchange(); resetLedger(); resetTeam(); resetIssues(); resetOwn(); stopWatch(); stopLive(); stopFollow(); disconnectDos(); closeDrawer();
+    resetStock(); resetExchange(); resetLedger(); resetTeam(); resetIssues(); resetOwn(); stopWatch(); stopLive(); stopFollow(); stopMelas(); disconnectDos(); closeDrawer();
     return;
   }
   let role = null;
-  try { role = await loadRole(user); } catch (e) { role = null; }
+  let why = "This account is not an active team member. Ask the admin.";
+  try { role = await loadRole(user); }
+  catch (e) {
+    why = e.code === "permission-denied" ? "Firestore rules blocked this login. Admin: publish the latest firestore.rules." : e.code ? "Could not check this account: " + e.code : e.message;
+  }
   if (!role) {
     await signOut(auth);
-    setMsg($("login-msg"), "This account is not an active team member. Ask the admin.", "error");
+    setMsg($("login-msg"), why, "error");
     return;
   }
   session.role = role;
@@ -84,6 +93,7 @@ onAuthStateChanged(auth, async (user) => {
   show(SECTIONS[last] ? last : "secDashboard");
   watchIssues();
   watchFollow();
+  watchMelas(() => { const k = Object.keys(SECTIONS).find((s) => !$(s).hidden); if (k === "secExchange" || k === "secLedger") SECTIONS[k].load(); });
   startLive(() => { const open = Object.keys(SECTIONS).find((k) => !$(k).hidden); if (open) SECTIONS[open].load(); });
 });
 

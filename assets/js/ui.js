@@ -23,7 +23,7 @@ export const btn = (label, cls, onclick) => h("button", { type: "button", class:
 export const session = { role: null, root: false };
 
 export const ROLES = { admin: "Admin", showroom: "Showroom", recondition: "Recondition", viewer: "Viewer" };
-const WRITE = { items: ["admin", "recondition"], exchange: ["admin", "showroom"], ledger: ["admin", "showroom"], issues: ["admin", "recondition"], own: ["admin", "recondition"] };
+const WRITE = { items: ["admin", "recondition"], exchange: ["admin", "showroom"], ledger: ["admin", "showroom"], issues: ["admin", "recondition"], own: ["admin", "recondition"], "import-undo": ["admin"], melas: ["admin", "showroom"] };
 export const canWrite = (col) => WRITE[col].includes(session.role);
 export const canSee = () => true; // every role can view; canWrite() limits add / edit / delete
 
@@ -39,7 +39,7 @@ const PATHS = {
   secDashboard: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z", secStock: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
   secOwn: "M5 14a3 3 0 100 6 3 3 0 000-6zM19 14a3 3 0 100 6 3 3 0 000-6zM5 17l4-7h7l3 7M9 10l3 7h3M14 5h3l1 5",
   secExchange: "M4 7h14l-4-4M20 17H6l4 4", secLedger: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h4", secIssues: "M4 5h16v11H9l-5 4zM12 8v3M12 13v.5",
-  secFollow: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4", secReports: "M12 3v12M7 10l5 5 5-5M4 20h16", secActivity: "M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z", secTeam: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-8 14-8 14 0M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6"
+  secFollow: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4", secReports: "M12 3v12M7 10l5 5 5-5M4 20h16", secActivity: "M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z", secImport: "M12 16V4M7 9l5-5 5 5M4 20h16", secMela: "M5 21V4M5 4h13l-3 4 3 4H5", secTeam: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-8 14-8 14 0M17 4a4 4 0 010 7M18 15c3 1 4 3 4 6"
 };
 export function icon(name, size = 18) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(s.namespaceURI, "path");

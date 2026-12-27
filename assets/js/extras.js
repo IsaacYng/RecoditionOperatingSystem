@@ -28,7 +28,7 @@ async function report() {
       stat("Exchange bikes", came.length), stat("Exchange value", money(sum(came, total))),
       stat("Own bikes bought", own.filter((b) => inMonth(day(b.createdAt))).length), stat("Bikes sold", sold.length),
       stat("Sales", money(sum(sold, (b) => b.salePrice))), stat("Profit", money(sum(sold.filter((b) => b.salePrice), (b) => b.salePrice - cost(b)))),
-      stat("Paid to showroom", money(paid)), stat("Baki to showroom (today)", money(account(ex, ledger).baki))));
+      stat("Tax from customers", money(sum([...ex, ...own].filter((x) => inMonth(x.taxDate)), (x) => x.taxAmount))), stat("Paid to showroom", money(paid)), stat("Baki to showroom (today)", money(account(ex, ledger).baki))));
   } catch (err) { out.replaceChildren(h("div", { class: "status error" }, "Could not load: " + (err.code || err.message))); }
 }
 month.addEventListener("change", report);
@@ -36,6 +36,18 @@ export function loadMonthly() {
   const root = document.getElementById("month-root");
   if (!root.childElementCount) root.append(h("h3", {}, "Monthly report"), h("label", {}, "Month ", month), out);
   report();
+}
+
+/* ---- Tax taken from customers ---- */
+export async function loadTax() {
+  const root = document.getElementById("tax-root");
+  if (!root.childElementCount) root.replaceChildren(skeleton());
+  try {
+    const taxed = [...(await get("exchange")), ...(await get("own"))].filter((x) => x.taxAmount > 0).sort((a, b) => String(b.taxDate || "").localeCompare(String(a.taxDate || "")));
+    root.replaceChildren(h("h3", {}, "Tax from customers \u00b7 Total " + money(sum(taxed, (x) => x.taxAmount))),
+      table([["Date", (x) => x.taxDate], ["Customer", (x) => (x.col === "own" ? x.taxFrom : x.customerName)], ["Mobile", (x) => (x.col === "own" && x.taxFrom !== x.sellerName ? "" : x.mobile)], ["Source", (x) => (x.col === "own" ? "Own stock" : "Exchange")], ["Bike", (x) => x.brand + " " + x.modelName], ["Reg no", (x) => x.regNo],
+        ["Tax", (x) => money(x.taxAmount)], ["Remarks", (x) => x.taxNote]], taxed, null, "secLedger", "No tax recorded yet."));
+  } catch (err) { root.replaceChildren(h("div", { class: "status error" }, "Could not load: " + (err.code || err.message))); }
 }
 
 /* ---- One bike's timeline ---- */
@@ -51,6 +63,7 @@ export async function timeline(item, col) {
     if (col === "exchange") (await get("ledger")).filter((l) => l.exchangeId === item.id).forEach((l) => events.push(step(l.date, "Payment", money(l.amount) + " \u00b7 " + (l.note || ""))));
     (await get("issues")).filter((c) => c.bikeId === item.id).forEach((c) => events.push(step(day(c.createdAt), "Complaint (" + c.status + ")", c.topic || c.text)));
     (item.followUps || []).forEach((f) => events.push(step(f.date, "Naamsari follow-up", f.remark)));
+    if (item.taxAmount) events.push(step(item.taxDate, "Tax from customer", money(item.taxAmount) + (item.taxNote ? " \u00b7 " + item.taxNote : "")));
     if (item.sold) events.push(step(item.soldDate, "Sold", money(item.salePrice || 0)));
     events.sort((a, b) => a.date.localeCompare(b.date));
     view.replaceChildren(h("h3", {}, "Timeline: " + item.regNo), h("div", { class: "muted" }, item.brand + " " + item.modelName + " \u00b7 Naamsari: " + (item.ownership === "yes" ? "done" : "pending")),

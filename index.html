@@ -46,12 +46,14 @@
         <button type="button" data-sec="secDashboard">Dashboard</button>
         <button type="button" data-sec="secStock">Stock</button>
         <button type="button" data-sec="secOwn">Own Stock</button>
+        <button type="button" data-sec="secMela">Mela</button>
         <button type="button" data-sec="secExchange">Exchange</button>
         <button type="button" data-sec="secLedger">Ledger</button>
         <button type="button" data-sec="secIssues">Complaints</button>
         <button type="button" data-sec="secFollow">Follow-up</button>
         <button type="button" data-sec="secReports">Reports</button>
         <button type="button" data-sec="secActivity">Activity</button>
+        <button type="button" data-sec="secImport">Bulk Import</button>
         <button type="button" id="nav-team" data-sec="secTeam" hidden>Team</button>
       </nav>
       <div class="who"><div id="who"></div><button id="logout" type="button">Log out</button></div>
@@ -94,6 +96,15 @@
         <h2>Reports</h2>
         <div id="report-root"></div>
         <div id="month-root"></div>
+        <div id="tax-root"></div>
+      </section>
+      <section id="secMela" class="sec" hidden>
+        <h2>Mela</h2>
+        <div id="mela-root"></div>
+      </section>
+      <section id="secImport" class="sec" hidden>
+        <h2>Bulk Import</h2>
+        <div id="import-root"></div>
       </section>
       <section id="secActivity" class="sec" hidden>
         <h2>Activity</h2>
