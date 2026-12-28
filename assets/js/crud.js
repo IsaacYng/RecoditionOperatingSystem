@@ -70,6 +70,7 @@ export function createCrud(cfg) {
       Object.entries(cfg.defaults()).forEach(([k, v]) => (inputs[k].value = v));
     }
     sync();
+    if (!item && cfg.onNew) cfg.onNew(inputs);
   }
 
   form.addEventListener("submit", async (e) => {
@@ -129,9 +130,10 @@ export function createCrud(cfg) {
   }
   function render() {
     const term = search.value.trim().toLowerCase();
-    const shown = items.filter((i) => !term || cfg.searchKeys.some((k) => String(i[k] ?? "").toLowerCase().includes(term)));
+    const base = cfg.filter ? items.filter(cfg.filter) : items;
+    const shown = base.filter((i) => !term || cfg.searchKeys.some((k) => String(i[k] ?? "").toLowerCase().includes(term)));
     list.replaceChildren(table(cfg.cols, shown, actions, cfg.icon || "sec" + cfg.col[0].toUpperCase() + cfg.col.slice(1), term ? "Nothing matches your search." : "No " + cfg.noun + " records yet."));
-    count.textContent = items.length ? "Showing " + shown.length + " of " + items.length : "";
+    count.textContent = base.length ? "Showing " + shown.length + " of " + base.length : "";
   }
   async function remove(item) {
     if (!(await ask({ title: "Delete this " + cfg.noun + "?", text: "This cannot be undone.", ok: "Delete", danger: true }))) return;

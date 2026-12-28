@@ -23,3 +23,13 @@ test("bad and repeated rows are marked", () => {
 test("missing columns are reported", () => {
   assert.deepEqual(checkRows("ledger", [["Note"], ["x"]]).missing, ["Date", "Amount"]);
 });
+test("the mela sheet is read as it is", () => {
+  const t = [["Aathrai mela"], ["S.N", "Name", "date AD", "Contact no", "Contact no", "Old bike model", "make Year", "Redg No", "Valuator", "Valuation", "Less additional valuation"],
+    ["1", "Bhoj", "2026.05.28", "97", "98", "Pul 150 TD", "2019", "Me 12 pa 141", "Damak", "140,000", "14,000"],
+    ["2", "Sales only", "2026.05.28", "97", "", "", "", "", "", "", ""],
+    ["3", "X", "2026.06.08", "", "", "Pul", "", "ko 9", "Bikers", "5", "", "Fake Entry"]];
+  const r = checkRows("exchange", t);
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.skipped, 2);
+  assert.deepEqual([r.rows[0].data.party, r.rows[0].data.additional, r.rows[0].data.altMobile, r.rows[0].errors.length], ["Damak", 14000, "98", 0]);
+});

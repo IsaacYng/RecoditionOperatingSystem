@@ -422,3 +422,27 @@ body:has(.modal:not([hidden])) .status:not([hidden]){position:fixed;z-index:110;
 #import-root label{display:block;margin-bottom:12px}
 .mela-paper .sums{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
 @media print{#printArea .mela-paper .xl{overflow:visible;border:0;box-shadow:none}#printArea .mela-paper td,#printArea .mela-paper th{white-space:normal;padding:5px 6px}#printArea .letter,#printArea .sum{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{#printArea .noprint{display:none!important}}
+
+/* Mela group in the menu */
+#drawer #mela-go{display:none!important}
+#drawer :is(#mela-toggle,#ledger-toggle){display:flex;align-items:center}
+#drawer :is(#mela-toggle,#ledger-toggle)::after{content:"\203A";margin-left:auto;font-size:1.3rem;line-height:1;transition:transform .2s}
+#drawer :is(#mela-toggle,#ledger-toggle)[aria-expanded="true"]::after{transform:rotate(90deg)}
+:is(#mela-sub,#ledger-sub){display:flex;flex-direction:column;flex:none;margin:0 0 4px 21px;padding-left:10px;border-left:2px solid #ffffff26}
+:is(#mela-sub,#ledger-sub)[hidden]{display:none}
+#drawer :is(#mela-sub,#ledger-sub) button{text-align:left;font-size:.88rem;padding:9px 10px;min-height:38px;white-space:normal}
+#drawer :is(#mela-sub,#ledger-sub) button.on{background:#ffffff1f;color:#ffa114;font-weight:700}
+#drawer nav{overflow-y:auto}
+details.party{border:1px solid var(--border);border-radius:14px;background:#fff;margin:10px 0;padding:0 12px}
+details.party summary{cursor:pointer;font-weight:800;padding:13px 0;color:#024950}
+details.party[open] summary{border-bottom:1px solid var(--border);margin-bottom:8px}
+
+.nav-title{margin:14px 0 4px;padding:0 12px;font-size:.66rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#6fa3a8;flex:none}
+#drawer nav button{flex:none}
+.mela-names{display:flex;flex-direction:column;max-height:196px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}
+.mela-names button{flex:none}
+
+/* partitions between menu groups */
+#drawer .nav-title{margin:10px 0 2px;padding:12px 12px 0;border-top:1px solid #ffffff26;color:#ffa114}
+#drawer nav button[hidden]{display:none}

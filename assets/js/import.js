@@ -8,7 +8,15 @@ import { TYPES, parseTable, checkRows } from "./import-core.js";
 
 const XLSX_READER = "https://cdn.jsdelivr.net/npm/read-excel-file@5.8.6/bundle/read-excel-file.min.js";
 const msg = h("div", { class: "status", hidden: true }), preview = h("div"), undoBox = h("div");
-const kind = h("select", {});
+const kind = h("select", {}), intoMela = h("select", {}), sheet = h("select", {});
+const sheetBox = h("label", { hidden: true }, "Which sheet of the file?", sheet);
+let wantedMela = "";
+let wantedKind = "";
+export const setImportMela = (id) => { wantedMela = id; wantedKind = "exchange"; };
+document.addEventListener("rms-import", (e) => {
+  wantedMela = e.detail.mela; wantedKind = e.detail.kind;
+  document.querySelector('#drawer [data-sec="secImport"]').click();
+});
 const file = h("input", { type: "file", accept: ".csv,.tsv,.txt,.xlsx" });
 const paste = h("textarea", { rows: 5, placeholder: "Copy the rows in Excel (with the heading row) and paste here" });
 let ready = [], readyKind = "";
@@ -29,13 +37,27 @@ async function readInput() {
   const f = file.files[0];
   if (!f) return parseTable(paste.value);
   if (!/\.xlsx$/i.test(f.name)) return parseTable(await f.text());
+  await reader();
+  return (await window.readXlsxFile(f, sheet.value ? { sheet: sheet.value } : {})).map((r) => r.map((c) => c ?? "")).filter((r) => r.some((c) => String(c).trim()));
+}
+async function reader() {
   if (!window.readXlsxFile) await new Promise((ok, fail) => {
     const s = h("script", { src: XLSX_READER });
     s.onload = ok; s.onerror = () => { s.remove(); fail(new Error("Could not load the Excel reader. Check the internet, or paste the rows instead.")); };
     document.head.append(s);
   });
-  return (await window.readXlsxFile(f)).map((r) => r.map((c) => c ?? "")).filter((r) => r.some((c) => String(c).trim()));
 }
+file.addEventListener("change", async () => {
+  clear(); sheet.replaceChildren(); sheetBox.hidden = true;
+  const f = file.files[0];
+  if (!f || !/\.xlsx$/i.test(f.name)) return;
+  try {
+    await reader();
+    const list = await window.readXlsxFile(f, { getSheets: true });
+    sheet.replaceChildren(...list.map((x) => h("option", { value: x.name }, x.name)));
+    sheetBox.hidden = list.length < 2;
+  } catch (err) { setMsg(msg, "Could not open the file: " + err.message, "error"); }
+});
 
 async function check() {
   clear();
@@ -43,7 +65,7 @@ async function check() {
   try {
     const rows = await readInput();
     if (rows.length < 2) return setMsg(msg, "Add the heading row and at least one data row.", "error");
-    if (rows.length > 1001) return setMsg(msg, "Import up to 1000 rows at a time.", "error");
+    if (rows.length > 2001) return setMsg(msg, "Import up to 2000 rows at a time.", "error");
     const existing = kind.value === "ledger" ? { ledger: await all("ledger") } : { exchange: await all("exchange"), own: await all("own") };
     existing.melas = (await getDocs(collection(db, "melas"))).docs.map((d) => ({ id: d.id, ...d.data() }));
     const result = checkRows(kind.value, rows, existing);
@@ -51,7 +73,7 @@ async function check() {
     readyKind = kind.value;
     ready = result.rows.filter((r) => !r.errors.length && !r.duplicate);
     const dup = result.rows.filter((r) => !r.errors.length && r.duplicate).length, bad = result.rows.length - ready.length - dup;
-    setMsg(msg, "");
+    setMsg(msg, result.skipped ? result.skipped + " row(s) without an old bike (or marked Fake Entry) were left out." : "", "loading");
     const shown = TYPES[readyKind].fields.filter((f) => result.rows.some((r) => r.data[f.key] !== "" && r.data[f.key] !== 0 && r.data[f.key] !== false));
     const sorted = [...result.rows].sort((a, b) => (b.errors.length || b.duplicate) - (a.errors.length || a.duplicate)); // problems first
     preview.replaceChildren(
@@ -64,6 +86,7 @@ async function check() {
 
 function record(data, importId) {
   const { date, mela, ...d } = data;
+  if (readyKind !== "own" && intoMela.value) d.melaId = intoMela.value;
   const createdAt = date ? Timestamp.fromDate(new Date(date + "T12:00:00")) : serverTimestamp();
   const base = { ...d, createdAt, importId };
   if (readyKind === "ledger") {
@@ -121,14 +144,20 @@ kind.addEventListener("change", clear);
 export function loadImport() {
   const root = document.getElementById("import-root");
   const allowed = ["exchange", "own", "ledger"].filter((c) => canWrite(c));
-  const keep = kind.value;
+  const keep = wantedKind || kind.value;
+  wantedKind = "";
   kind.replaceChildren(...allowed.map((c) => h("option", { value: c }, TYPES[c].label)));
   if (allowed.includes(keep)) kind.value = keep;
   if (!allowed.length) return root.replaceChildren(h("p", { class: "muted" }, "Your role can view only. Import is not available."));
   root.replaceChildren(h("div", { class: "panel" },
-    h("label", {}, "1. What are you importing?", kind), h("p", {}, btn("Download Excel format", "", template)),
-    h("label", {}, "2. Choose the file (.xlsx or .csv)", file), h("label", {}, "or paste from Excel", paste),
+    h("label", {}, "1. What are you importing?", kind), h("label", {}, "Put into which mela?", intoMela), h("p", {}, btn("Download Excel format", "", template)),
+    h("label", {}, "2. Choose the file (.xlsx or .csv)", file), sheetBox, h("label", {}, "or paste from Excel", paste),
     h("div", { class: "muted" }, "Dates in English (AD): 2026-12-27 or 27/12/2026. Photos are added later with Edit."),
     h("p", {}, btn("3. Check the data", "btn", check))), msg, preview, undoBox);
   drawUndo();
+  getDocs(collection(db, "melas")).then((snap) => {
+    intoMela.replaceChildren(h("option", { value: "" }, "As written in the sheet / none"), ...snap.docs.map((d) => h("option", { value: d.id }, d.data().name)));
+    intoMela.value = wantedMela;
+  }).catch(() => {});
 }
+intoMela.addEventListener("change", () => (wantedMela = intoMela.value));

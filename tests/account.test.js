@@ -38,3 +38,7 @@ test("a payment marked for a mela settles that mela first", () => {
   assert.deepEqual(due(account(list, [paid(250000, { melaId: "m1" })])), [50000, 0]);
   assert.deepEqual(due(account(list, [paid(150000, { melaId: "m1" }), paid(100000)])), [0, 50000]);
 });
+test("money from one party never settles another's bikes", () => {
+  const r = account([bike("a", 100000, 1), bike("b", 200000, 2, { party: "Damak" })], [paid(150000, { party: "Damak" })]);
+  assert.deepEqual(r.parties.map((p) => p.baki), [100000, 50000]);
+});

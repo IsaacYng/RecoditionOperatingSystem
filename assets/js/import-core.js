@@ -1,12 +1,15 @@
+import { partyKey } from "./party.js";
 // Reading and checking pasted or uploaded rows. No browser or database code here, so it can be tested.
 const F = (key, label, opt = {}) => ({ key, label, ...opt });
 export const TYPES = {
   exchange: { label: "Exchange", col: "exchange", fields: [
-    F("date", "Date", { type: "date" }), F("mela", "Mela"), F("customerName", "Customer name", { req: 1, alias: ["customer", "name"] }), F("mobile", "Mobile", { req: 1, alias: ["mobile no", "phone"] }),
-    F("altMobile", "Supporting no"), F("address", "Address"), F("newModel", "New model"), F("chassisNo", "Chassis no", { upper: 1, alias: ["chassis"] }),
-    F("brand", "Old brand", { req: 1, alias: ["brand"] }), F("modelName", "Old model", { req: 1, alias: ["model"] }), F("makeYear", "Make year", { type: "number", alias: ["year"] }),
-    F("regNo", "Reg no", { req: 1, upper: 1, alias: ["registration no", "registration", "number plate"] }), F("valuation", "Valuation", { req: 1, type: "number" }), F("additional", "Additional", { type: "number" }),
-    F("blueBookHolder", "Blue book", { one: ["Customer", "Yatayat", "Showroom", "Recondition", "Other"] }), F("ownership", "Transferred", { type: "yesno", alias: ["ownership"] }), F("taxAmount", "Tax", { type: "number" })] },
+    F("date", "Date", { type: "date", alias: ["date ad"] }), F("mela", "Mela"), F("customerName", "Customer name", { req: 1, alias: ["customer", "name"] }),
+    F("mobile", "Mobile", { alias: ["mobile no", "phone", "contact no", "contact"] }), F("altMobile", "Supporting no", { alias: ["contact no"] }), F("address", "Address", { alias: ["adress"] }),
+    F("newModel", "New model", { alias: ["bike model", "bs bike model"] }), F("chassisNo", "Chassis no", { upper: 1, alias: ["chassis"] }),
+    F("brand", "Old brand", { alias: ["brand"] }), F("modelName", "Old model", { req: 1, alias: ["old bike model", "model"] }), F("makeYear", "Make year", { type: "number", alias: ["year"] }),
+    F("regNo", "Reg no", { req: 1, upper: 1, alias: ["redg no", "registration no", "registration", "number plate"] }), F("party", "Valuator", { alias: ["party"] }),
+    F("valuation", "Valuation", { req: 1, type: "number" }), F("additional", "Additional", { type: "number", alias: ["less additional valuation"] }),
+    F("blueBookHolder", "Blue book", { one: ["Customer", "Yatayat", "Showroom", "Recondition", "Other"], alias: ["bike holder name"] }), F("ownership", "Transferred", { type: "yesno", alias: ["ownership"] }), F("taxAmount", "Tax", { type: "number", alias: ["tax namsari", "tax/ namsari"] })] },
   own: { label: "Own stock", col: "own", fields: [
     F("date", "Date", { type: "date" }), F("sellerName", "Seller name", { req: 1, alias: ["seller", "name"] }), F("mobile", "Mobile", { alias: ["phone"] }),
     F("brand", "Brand", { req: 1 }), F("modelName", "Model", { req: 1 }), F("makeYear", "Make year", { type: "number", alias: ["year"] }), F("regNo", "Reg no", { req: 1, upper: 1, alias: ["registration no"] }),
@@ -62,8 +65,11 @@ export const sameEntry = (l) => [l.date, l.type, l.amount, String(l.note || "").
 /** table: header row + data rows. existing: records already saved (used to skip doubles). */
 export function checkRows(typeName, table, existing = {}) {
   const fields = TYPES[typeName].fields;
-  const [head = [], ...body] = table;
-  const index = fields.map((f) => head.findIndex((h) => [f.key, f.label, ...(f.alias || [])].some((n) => squash(n) === squash(h))));
+  // title rows above the headings are passed over
+  const start = Math.max(table.findIndex((r) => r.some((c) => /^(customer ?)?name$|^(amount|date)$/i.test(String(c).trim()))), 0);
+  const [head = [], ...rest] = table.slice(start);
+  const used = new Set(); // two columns with one heading ("Contact no") fill two different fields
+  const index = fields.map((f) => { const i = head.findIndex((h, n) => !used.has(n) && [f.key, f.label, ...(f.alias || [])].some((a) => squash(a) === squash(h))); if (i >= 0) used.add(i); return i; });
   const missing = fields.filter((f, i) => f.req && index[i] < 0).map((f) => f.label);
   if (missing.length) return { missing, rows: [] };
 
@@ -72,14 +78,20 @@ export function checkRows(typeName, table, existing = {}) {
   const chassis = new Set((existing.exchange || []).map((b) => key(b.chassisNo)).filter(Boolean));
   const entries = new Set((existing.ledger || []).map(sameEntry));
 
-  const rows = body.map((cells, n) => {
+  // in a mela sheet, rows without an old bike are plain sales; "Fake Entry" rows are not real
+  const at = (k) => index[fields.findIndex((f) => f.key === k)];
+  const body = rest.map((cells, n) => ({ cells, line: start + n + 2 })).filter(({ cells }) => typeName !== "exchange" || (!cells.some((c) => /fake entry/i.test(String(c)))
+    && [at("modelName"), at("regNo"), at("valuation")].some((i) => String(cells[i] ?? "").trim())));
+  const skipped = rest.length - body.length;
+
+  const rows = body.map(({ cells, line }) => {
     const data = {}, errors = [];
     fields.forEach((f, i) => {
       const raw = index[i] < 0 ? "" : cells[index[i]] ?? "";
       const text = digits(raw).trim();
       let value = raw instanceof Date ? "" : String(raw).trim();
       if (f.type === "number") {
-        const clean = text.replace(/rs\.?|npr|,|\s|\/-/gi, "");
+        const clean = text.replace(/rs\.?|npr|,|\s|\/-|[()]/gi, "").replace(/^-$/, "");
         value = clean ? Number(clean) : 0;
         if (!Number.isFinite(value) || value < 0) errors.push(f.label + " is not a number");
       } else if (f.type === "date") {
@@ -110,7 +122,8 @@ export function checkRows(typeName, table, existing = {}) {
       if (!errors.length) { regs.add(key(data.regNo)); if (data.chassisNo) chassis.add(key(data.chassisNo)); }
     }
     if (typeName === "exchange" && data.additional > data.valuation) errors.push("Additional is more than valuation");
-    return { line: n + 2, data, errors, duplicate };
+    if (typeName === "exchange") data.party = partyKey(data.party);
+    return { line, data, errors, duplicate };
   });
-  return { missing: [], rows };
+  return { missing: [], rows, skipped };
 }

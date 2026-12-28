@@ -28,8 +28,8 @@ service cloud.firestore {
       allow delete: if rmsRole() == "admin";
     }
     match /settings/{id} {
-      allow read: if rmsAny();
-      allow write: if id == "models" && rmsRole() in ["admin", "showroom"];
+      allow read: if rmsAny() && (id != "quota" || rmsRole() == "admin");
+      allow write: if (id == "quota" && rmsRole() == "admin") || id == "models" && rmsRole() in ["admin", "showroom"];
     }
     match /own/{id} {
       allow read: if rmsAny();

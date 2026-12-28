@@ -1,3 +1,4 @@
+import { partyKey, partyName } from "./party.js";
 import { melaOptions, melaName } from "./mela.js";
 import { timeline } from "./extras.js";
 import { loadModels } from "./models.js";
@@ -14,10 +15,11 @@ const crud = createCrud({
     { name: "mobile", label: "Mobile no.", type: "tel", maxlength: 15, required: true },
     { name: "altMobile", label: "Supporting no.", type: "tel", maxlength: 15 },
     { name: "address", label: "Address", maxlength: 120 },
-    { section: "Old exchange bike", name: "brand", label: "Brand", maxlength: 40, required: true },
+    { section: "Old exchange bike", name: "brand", label: "Brand", maxlength: 40 },
     { name: "modelName", label: "Model", maxlength: 60, required: true },
     { name: "makeYear", label: "Make year", type: "number", min: 1970, max: 2100, step: 1, required: true },
     { name: "regNo", label: "Registration no.", maxlength: 30, required: true },
+    { name: "party", label: "Valuator / who takes the bike (blank = recondition, or Damak)", maxlength: 40 },
     { section: "Valuation", name: "valuation", label: "Valuation (Rs.)", type: "number", min: 0, step: "any", required: true },
     { name: "additional", label: "Additional: showroom offer (Rs.)", type: "number", min: 0, step: "any" },
     { name: "total", label: "Total (valuation - additional)", type: "number", compute: (v) => Number(v.valuation) - Number(v.additional) },
@@ -32,10 +34,11 @@ const crud = createCrud({
   unique: [["chassisNo", "Chassis no.", ["exchange"]], ["regNo", "Registration no.", ["exchange", "own"]]],
   searchKeys: ["address", "customerName", "mobile", "altMobile", "newModel", "chassisNo", "brand", "modelName", "regNo", "makeYear"],
   validate: (d) => {
-    if (!d.customerName || !d.mobile || !d.newModel || !d.brand || !d.modelName || !d.regNo) return "Customer name, mobile, new model, brand, model and registration no. are required.";
+    if (!d.customerName || !d.mobile || !d.newModel || !d.modelName || !d.regNo) return "Customer name, mobile, new model, old model and registration no. are required.";
     if (!Number.isInteger(d.makeYear) || d.makeYear < 1970 || d.makeYear > new Date().getFullYear() + 1) return "Enter a valid model make year.";
     if (!Number.isFinite(d.valuation) || d.valuation < 0) return "Enter a valid valuation.";
     if (d.additional < 0 || d.additional > d.valuation) return "Additional must be between 0 and the valuation.";
+    d.party = partyKey(d.party);
     d.total = d.valuation - d.additional;
     if (d.taxAmount < 0) return "Tax cannot be negative.";
     if (d.taxAmount && !d.taxDate) d.taxDate = new Date().toLocaleDateString("en-CA");
@@ -44,9 +47,25 @@ const crud = createCrud({
     return null;
   },
   actions: [["Bike timeline", (e) => timeline(e, "exchange")]],
-  cols: [["Mela", (e) => melaName(e.melaId)], ["Customer", (e) => e.customerName], ["Mobile", (e) => [e.mobile, e.altMobile].filter(Boolean).join(", ")], ["New model", (e) => e.newModel], ["Chassis no", (e) => e.chassisNo], ["Address", (e) => e.address],
+  filter: (e) => (e.melaId || "") === place,
+  onNew: (inputs) => { inputs.melaId.value = place; },
+  cols: [["Mela", (e) => melaName(e.melaId)], ["Party", (e) => partyName(e.party)], ["Customer", (e) => e.customerName], ["Mobile", (e) => [e.mobile, e.altMobile].filter(Boolean).join(", ")], ["New model", (e) => e.newModel], ["Chassis no", (e) => e.chassisNo], ["Address", (e) => e.address],
     ["Old bike", (e) => e.brand + " " + e.modelName], ["Year", (e) => e.makeYear], ["Reg no", (e) => e.regNo], ["Valuation", (e) => money(e.valuation || 0)], ["Additional", (e) => money(e.additional || 0)],
     ["Total", (e) => money(e.total ?? e.valuation ?? 0)], ["Tax", (e) => e.taxAmount ? money(e.taxAmount) : ""], ["Blue book", (e) => e.blueBookOther ? "Other: " + e.blueBookOther : e.blueBookHolder], ["Transfer", (e) => e.ownership === "yes" ? "Yes" : "No"]]
 });
-export const loadExchange = () => loadModels() && crud.load();
+// "" = showroom, otherwise the id of the mela being looked at
+let place = "", wanted = null;
+const navButton = document.querySelector('#drawer [data-sec="secExchange"]');
+navButton.addEventListener("click", () => { place = wanted ?? ""; wanted = null; }, true);
+// the Mela page asks for its bikes (an event, so the two files do not import each other)
+document.addEventListener("rms-mela-bikes", (e) => { wanted = e.detail; navButton.click(); });
+const load = () => loadModels() && crud.load();
+export const loadExchange = () => {
+  const title = place ? "Mela Exchange: " + melaName(place) : "Showroom Exchange";
+  navButton.dataset.place = place;
+  navButton.classList.toggle("active", !place);
+  document.getElementById("ex-title").textContent = title;
+  document.getElementById("page-title").textContent = title;
+  return load();
+};
 export const resetExchange = () => crud.reset();

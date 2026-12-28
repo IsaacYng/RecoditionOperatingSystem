@@ -26,6 +26,12 @@ function doPost(e) {
     const code = checkStaff(data.idToken);
     if (code !== 200) throw new Error("Unauthorized (code " + code + ").");
     if (data.action === "view") return viewPhoto(String(data.fileId || ""));
+    if (data.action === "usage") {
+      const files = DriveApp.getFolderById(DRIVE_FOLDER_ID).getFiles();
+      let count = 0, folder = 0;
+      while (files.hasNext()) { folder += files.next().getSize(); count++; }
+      return jsonResponse({ success: true, used: DriveApp.getStorageUsed(), limit: DriveApp.getStorageLimit(), files: count, folder: folder });
+    }
     if (!canUpload(data.idToken)) throw new Error("Unauthorized: your role cannot upload.");
     if (data.action === "trash") return trashFile(String(data.fileId || ""));
     if (!EXTENSIONS[data.mimeType]) throw new Error("This file type is not allowed.");

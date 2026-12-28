@@ -18,6 +18,7 @@ import { loadMelaPage, watchMelas, stopMelas } from "./mela.js";
 import { loadDashboard } from "./dashboard.js";
 import { loadStock, resetStock } from "./stock.js";
 import { loadExchange, resetExchange } from "./exchange.js";
+import { loadStorage } from "./storage.js";
 import { loadLedger, resetLedger } from "./ledger.js";
 import { loadTeam, resetTeam } from "./team.js";
 
@@ -29,7 +30,8 @@ const SECTIONS = {
   secDashboard: { title: "Dashboard", load: loadDashboard },
   secStock: { title: "Stock", load: loadStock },
   secOwn: { title: "Own Stock", load: loadOwn },
-  secExchange: { title: "Exchange", load: loadExchange },
+  secStorage: { title: "Storage", load: loadStorage },
+  secExchange: { title: "Showroom Exchange", load: loadExchange },
   secLedger: { title: "Ledger", load: loadLedger },
   secIssues: { title: "Complaints", load: loadIssues },
   secFollow: { title: "Follow-up", load: loadFollow },

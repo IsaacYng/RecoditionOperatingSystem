@@ -44,16 +44,27 @@
       <div class="drawer-brand"><strong id="app-name">RMS</strong><small data-business></small></div>
       <nav>
         <button type="button" data-sec="secDashboard">Dashboard</button>
+        <p class="nav-title">Exchange</p>
+        <button type="button" data-sec="secExchange">Showroom Exchange</button>
+        <button type="button" id="mela-toggle" aria-expanded="false">Mela Exchange</button>
+        <div id="mela-sub" hidden></div>
+        <button type="button" data-sec="secMela" id="mela-go" tabindex="-1">Mela</button>
+        <p class="nav-title">Payment</p>
+        <button type="button" data-sec="secLedger">Showroom Ledger</button>
+        <button type="button" id="ledger-toggle" aria-expanded="false">Mela Ledger</button>
+        <div id="ledger-sub" hidden></div>
+        <p class="nav-title">Stock</p>
         <button type="button" data-sec="secStock">Stock</button>
         <button type="button" data-sec="secOwn">Own Stock</button>
-        <button type="button" data-sec="secMela">Mela</button>
-        <button type="button" data-sec="secExchange">Exchange</button>
-        <button type="button" data-sec="secLedger">Ledger</button>
-        <button type="button" data-sec="secIssues">Complaints</button>
+        <p class="nav-title">Follow-up &amp; complaints</p>
         <button type="button" data-sec="secFollow">Follow-up</button>
+        <button type="button" data-sec="secIssues">Complaints</button>
+        <p class="nav-title">Reports</p>
         <button type="button" data-sec="secReports">Reports</button>
         <button type="button" data-sec="secActivity">Activity</button>
-        <button type="button" data-sec="secImport">Bulk Import</button>
+        <p class="nav-title">Tools</p>
+        <button type="button" data-sec="secImport" hidden>Bulk Import</button>
+        <button type="button" id="nav-storage" data-sec="secStorage" hidden>Storage</button>
         <button type="button" id="nav-team" data-sec="secTeam" hidden>Team</button>
       </nav>
       <div class="who"><div id="who"></div><button id="logout" type="button">Log out</button></div>
@@ -76,7 +87,7 @@
       </section>
 
       <section id="secExchange" class="sec" hidden>
-        <h2>Exchange</h2>
+        <h2 id="ex-title">Showroom Exchange</h2>
         <div id="exchange-root"></div>
       </section>
 
@@ -105,6 +116,10 @@
       <section id="secImport" class="sec" hidden>
         <h2>Bulk Import</h2>
         <div id="import-root"></div>
+      </section>
+      <section id="secStorage" class="sec" hidden>
+        <h2>Storage</h2>
+        <div id="storage-root"></div>
       </section>
       <section id="secActivity" class="sec" hidden>
         <h2>Activity</h2>
