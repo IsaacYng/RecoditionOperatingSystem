@@ -40,7 +40,8 @@ async function why(err) {
   return ["File problem", "Internet and Drive work, but this file did not open. " + (session.role === "admin" ? "Check the file in Drive." : "Please tell the admin.")];
 }
 
-export function openViewer(url, name = "Photo", mime = "image/jpeg") {
+// opts.more: further image pages. opts.download: replaces the single-image download.
+export function openViewer(url, name = "Photo", mime = "image/jpeg", opts = {}) {
   document.getElementById("lightbox")?.remove();
   let zoom = 1, src = "", pinch = 0, attempt = 0;
   const page = el("div", { className: "vw-page" });
@@ -48,7 +49,7 @@ export function openViewer(url, name = "Photo", mime = "image/jpeg") {
   const level = el("span", { textContent: "100%" });
   const setZoom = (z) => { zoom = Math.min(5, Math.max(0.5, z)); page.style.width = zoom * 100 + "%"; level.textContent = Math.round(zoom * 100) + "%"; };
   const tool = (text, fn, title = text) => el("button", { type: "button", textContent: text, onclick: fn, title, ariaLabel: title });
-  const printBtn = action("Print", print, { cls: "main" }), saveBtn = action("Download", download, { cls: "main" });
+  const printBtn = action("Print", print, { cls: "main" }), saveBtn = action("Download", opts.download || download, { cls: "main" });
   // turns every page a quarter, so a wide page can fill a tall phone screen
   const turnBtn = action("Rotate", () => {
     page.replaceChildren(...[...page.children].map((n) => {
@@ -106,7 +107,7 @@ export function openViewer(url, name = "Photo", mime = "image/jpeg") {
         img.dataset.tried = src; // already resolved
         await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = src; });
         if (mine !== attempt) return;
-        page.replaceChildren(img);
+        page.replaceChildren(img, ...(opts.more || []).map((u, i) => el("img", { alt: name + " page " + (i + 2), src: u })));
         printBtn.disabled = turnBtn.disabled = false;
       } else if (mime === "application/pdf") {
         if (!window.pdfjsLib) await script(PDFJS + "pdf.min.js");

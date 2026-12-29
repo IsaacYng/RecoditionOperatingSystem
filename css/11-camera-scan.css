@@ -34,3 +34,16 @@
 .cam-live .cam-shutter:active{transform:scale(.92)}
 @media (orientation:landscape) and (max-height:600px){.cam-live{flex-direction:row}.cam-top{flex-direction:column;padding:10px}.cam-ctl{flex-direction:row;padding:10px}.cam-row{flex-direction:column-reverse;width:auto;height:100%}.cam-live .cam-mode{writing-mode:vertical-rl}}
 
+
+/* camera grid, page thumbnails, editor */
+.cam-grid{position:absolute;inset:6% 7% 70px;pointer-events:none;border:2px solid #fff9;border-radius:6px;background:linear-gradient(#fff5,#fff5) 33.3% 0/1px 100% no-repeat,linear-gradient(#fff5,#fff5) 66.6% 0/1px 100% no-repeat,linear-gradient(#fff5,#fff5) 0 33.3%/100% 1px no-repeat,linear-gradient(#fff5,#fff5) 0 66.6%/100% 1px no-repeat}
+.scan .scan-page{position:relative;text-align:center}.scan-page small{display:block;margin-top:2px}
+.scan-pages .scan-x{position:absolute;top:2px;right:2px;width:26px;height:26px;border-radius:50%;background:#000b;color:#fff}
+.ed{z-index:90;color:#fff}.ed-note{text-align:center;margin:10px}
+.ed-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px}
+.ed-stage{position:relative;line-height:0}.ed-img{max-width:calc(100vw - 28px);max-height:calc(100dvh - 230px)}
+.ed-stage svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ed-stage polygon{fill:#ffd60a22;stroke:#ffd60a;stroke-width:2;vector-effect:non-scaling-stroke}
+.ed-dot{position:absolute;width:40px;height:40px;margin:-20px;border-radius:50%;border:3px solid #ffd60a;background:#0006;touch-action:none}
+.cam.ed .cam-bar,.cam .view-pages+.cam-bar{grid-template-columns:repeat(3,1fr)}.cam.ed .cam-bar button,.view-pages+.cam-bar button{min-height:42px}
+.view-pages{overflow:auto}

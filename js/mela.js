@@ -2,7 +2,7 @@ import { partyKey, partyName } from "./party.js";
 // Mela (exchange fair): where and when, and the account of each one
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { payMethod, h, btn, money, table, setMsg, canWrite, skeleton, icon } from "./ui.js";
+import { payMethod, h, btn, money, table, setMsg, canWrite, skeleton, icon, canDelete } from "./ui.js";
 import { ask, toast } from "./dialog.js";
 import { logActivity } from "./log.js";
 import { account, counts } from "./account.js";
@@ -174,7 +174,7 @@ export async function loadMelaPage() {
     root.replaceChildren(bar, table([["Mela", (m) => m.name], ["Place", (m) => m.place], ["Date", (m) => m.start ? m.start + (m.end !== m.start ? " \u2192 " + m.end : "") : ""], ["Bikes", (m) => m.bikes.length || "0"],
       ["Total", (m) => money(m.total)], ["Received", (m) => money(m.paid)], ["Baki", (m) => (m.due ? money(m.due) : h("span", { class: "badge solved" }, "Clear"))]], rows,
       (m) => [["View account", () => openMela(m.id)], ...(m.id && canWrite("melas") ? [["Edit", () => open(m)]] : []),
-        ...(m.id && canWrite("import-undo") ? [["Delete", async () => {
+        ...(m.id && canDelete("melas") ? [["Delete", async () => {
           if (m.bikes.length || m.payments.length) return toast("This mela has bikes or payments, so it cannot be deleted.", "error");
           if (!(await ask({ title: "Delete this mela?", text: m.name, ok: "Delete", danger: true }))) return;
           try { await deleteDoc(doc(db, "melas", m.id)); logActivity("deleted", "melas", m.name); await loadMelaPage(); }

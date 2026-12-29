@@ -49,14 +49,14 @@ function open(c, m) {
 }
 proof.addEventListener("change", () => (picked.textContent = [...proof.files].map((f) => f.name).join(", ")));
 
-async function upload(file, i, total) {
+async function upload(file, i, total, label = type.value + " - " + topic.value.trim(), status = formMsg) {
   const mime = MIME[ext(file.name)] || file.type;
   if (!Object.values(MIME).includes(mime)) throw new Error(file.name + ": this file type is not allowed.");
   const image = mime.startsWith("image/");
   const blob = image ? await compressImage(file) : new Blob([file], { type: mime });
   if (blob.size > 8 * 1024 * 1024) throw new Error(file.name + " is bigger than 8 MB.");
-  setMsg(formMsg, "Uploading file " + (i + 1) + " of " + total + "...", "loading");
-  const up = await uploadToDrive(blob, "Complaint - " + type.value + " - " + topic.value.trim() + " - " + file.name.replace(/\.[^.]+$/, ""));
+  setMsg(status, "Uploading file " + (i + 1) + " of " + total + "...", "loading");
+  const up = await uploadToDrive(blob, "Complaint - " + label + " - " + file.name.replace(/\.[^.]+$/, ""));
   return { url: up.imageUrl, name: file.name, mime: image ? "image/jpeg" : mime };
 }
 
@@ -89,16 +89,49 @@ form.addEventListener("submit", async (e) => {
   } finally { send.disabled = false; }
 });
 
-async function change(c, status, askReply) {
+// reply plus proof (photos or PDF) when a complaint is rejected
+function askRejection(c) {
+  const reply = h("textarea", { rows: 3, maxlength: 500, required: true });
+  const picker = h("input", { type: "file", accept: "image/*,application/pdf", multiple: !/; wv\)/.test(navigator.userAgent) });
+  const note = h("div", { class: "status", hidden: true });
+  const ok = h("button", { type: "submit", class: "btn" }, "Reject");
+  const cancel = btn("Cancel", "", () => box.remove());
+  const box = h("form", { class: "panel modal reject-form" }, h("h3", {}, "Reject complaint"),
+    h("label", {}, "Reason *", reply), h("label", {}, "Proof: photo or PDF", picker), note, h("p", {}, ok, " ", cancel));
+  box.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!reply.value.trim()) return setMsg(note, "Write the reason.", "error");
+    ok.disabled = cancel.disabled = true;
+    const added = [];
+    try {
+      const files = [...picker.files];
+      for (let i = 0; i < files.length; i++) added.push(await upload(files[i], i, files.length, "Rejection - " + c.topic, note));
+      await change(c, "rejected", reply.value.trim(), added);
+      box.remove();
+    } catch (err) {
+      added.forEach((f) => trashPhoto(f.url));
+      setMsg(note, "Could not reject: " + (err.code || err.message), "error");
+      ok.disabled = cancel.disabled = false;
+    }
+  });
+  document.getElementById("app").append(box);
+  reply.focus();
+}
+
+async function change(c, status, given, files = []) {
+  if (status === "rejected" && given === true) return askRejection(c);
   const data = { status, updatedAt: serverTimestamp() };
-  if (askReply) {
-    const reply = await ask({ title: status === "approved" ? "Approve complaint" : "Reject complaint", text: "Reply to recondition", ok: status === "approved" ? "Approve" : "Reject", input: true });
+  if (given === true) {
+    const reply = await ask({ title: "Approve complaint", text: "Reply to recondition", ok: "Approve", input: true });
     if (reply === null) return;
     data.reply = reply.trim();
-  }
-  data.history = historyFor(c, snapshot({ ...c, reply: data.reply || "" }, status, { files: [] }));
+  } else if (typeof given === "string") data.reply = given;
+  data.history = historyFor(c, snapshot({ ...c, reply: data.reply || "" }, status, { files }));
   try { await updateDoc(doc(db, "issues", c.id), data); logActivity(status, "issues", c.topic); await loadIssues(); }
-  catch (err) { setMsg(msg, "Could not update: " + (err.code || err.message), "error"); }
+  catch (err) {
+    if (status === "rejected") throw err; // the reject form shows it
+    setMsg(msg, "Could not update: " + (err.code || err.message), "error");
+  }
 }
 async function remove(c) {
   if (!(await ask({ title: "Delete this complaint?", text: "Its history and files are removed too.", ok: "Delete", danger: true }))) return;

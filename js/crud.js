@@ -3,7 +3,7 @@ import { trashPhoto } from "./photo.js";
 import { ask } from "./dialog.js";
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { h, btn, setMsg, session, canWrite, table, showPhoto, skeleton } from "./ui.js";
+import { h, btn, setMsg, session, canWrite, table, showPhoto, skeleton, canDelete } from "./ui.js";
 import { processPhoto, uploadToDrive } from "./drive-upload.js";
 import { toast } from "./dialog.js";
 import { makeSteps } from "./steps.js";
@@ -157,10 +157,9 @@ export function createCrud(cfg) {
       : url ? showPhoto(url) : toast("No blue book saved yet. Use Edit, then Scan blue book.", "error")]);
     if (url && item.blueBookPdfId) a.push(["View blue book photo", () => showPhoto(url)]);
     if (item.blueBookPdfId) a.push(["Download blue book PDF", () => downloadScan(item.blueBookPdfId)]);
-    if (item.mobile) a.push(["Call", () => (location.href = "tel:" + String(item.mobile).replace(/[^0-9+]/g, ""))]);
     (cfg.actions || []).forEach(([l, fn, when]) => { if (!when || when(item)) a.push([l, () => fn(item)]); });
     if (canWrite(cfg.col)) a.push(["Edit", () => openForm(item)]);
-    if (session.role === "admin") a.push(["Delete", () => remove(item), true]);
+    if (canDelete(cfg.col)) a.push(["Delete", () => remove(item), true]);
     return a;
   }
   function render() {

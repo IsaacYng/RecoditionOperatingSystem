@@ -15,17 +15,18 @@ service cloud.firestore {
       allow read: if (request.auth != null && request.auth.uid == uid) || rmsAny();
       allow create: if rmsRole() == "admin" && (rmsRoot() || request.resource.data.role != "admin");
       allow update: if rmsRole() == "admin" && (rmsRoot() || (resource.data.role != "admin" && request.resource.data.role != "admin"));
+      allow delete: if rmsRole() == "admin" && uid != request.auth.uid && (rmsRoot() || resource.data.role != "admin");
     }
     match /items/{id} {
       allow read: if rmsAny();
-      allow create, update: if rmsRole() in ["admin", "recondition"];
-      allow delete: if rmsRole() == "admin";
+      allow create, update: if rmsRole() in ["admin", "showroom", "recondition"];
+      allow delete: if rmsRole() in ["admin", "showroom", "recondition"];
     }
     match /exchange/{id} {
       allow update: if rmsRole() == "recondition" && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["sold", "salePrice", "expense", "soldDate", "updatedAt"]);
       allow read: if rmsAny();
       allow create, update: if rmsRole() in ["admin", "showroom"];
-      allow delete: if rmsRole() == "admin";
+      allow delete: if rmsRole() in ["admin", "showroom"];
     }
     match /settings/{id} {
       allow read: if rmsAny() && (id != "quota" || rmsRole() == "admin");
@@ -34,7 +35,7 @@ service cloud.firestore {
     match /own/{id} {
       allow read: if rmsAny();
       allow create, update: if rmsRole() in ["admin", "recondition"];
-      allow delete: if rmsRole() == "admin";
+      allow delete: if rmsRole() in ["admin", "recondition"];
     }
     // activity log: anyone signed in adds their own line; nobody can change or delete it
     match /activity/{id} {
@@ -44,7 +45,7 @@ service cloud.firestore {
     match /melas/{id} {
       allow read: if rmsAny();
       allow create, update: if rmsRole() in ["admin", "showroom"];
-      allow delete: if rmsRole() == "admin";
+      allow delete: if rmsRole() in ["admin", "showroom"];
     }
     match /ledger/{id} {
       allow read: if rmsAny();
@@ -55,7 +56,7 @@ service cloud.firestore {
           || !request.resource.data.diff(resource.data).affectedKeys().hasAny(["confirm", "amount", "type", "date"])))
         || (rmsRole() == "recondition" && resource.data.type == "credit" && request.resource.data.confirm in ["confirmed", "disputed"]
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["confirm", "confirmNote", "confirmedAt"]));
-      allow delete: if rmsRole() == "admin";
+      allow delete: if rmsRole() in ["admin", "showroom"];
     }
     match /issues/{id} {
       allow read: if rmsAny();

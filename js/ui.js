@@ -23,8 +23,10 @@ export const btn = (label, cls, onclick) => h("button", { type: "button", class:
 export const session = { role: null, root: false };
 
 export const ROLES = { admin: "Admin", showroom: "Showroom", recondition: "Recondition", viewer: "Viewer" };
-const WRITE = { items: ["admin", "recondition"], exchange: ["admin", "showroom"], ledger: ["admin", "showroom"], issues: ["admin", "recondition"], own: ["admin", "recondition"], "import-undo": ["admin"], melas: ["admin", "showroom"] };
+const WRITE = { items: ["admin", "showroom", "recondition"], exchange: ["admin", "showroom"], ledger: ["admin", "showroom"], issues: ["admin", "recondition"], own: ["admin", "recondition"], "import-undo": ["admin"], melas: ["admin", "showroom"] };
 export const canWrite = (col) => WRITE[col].includes(session.role);
+// whoever keeps a list may also delete from it (complaints have their own rules)
+export const canDelete = (col) => col !== "issues" && canWrite(col);
 export const canSee = () => true; // every role can view; canWrite() limits add / edit / delete
 
 // Tap any photo to see it large

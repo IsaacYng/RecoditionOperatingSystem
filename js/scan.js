@@ -2,7 +2,8 @@
 import { h, btn } from "./ui.js";
 import { fetchPhoto } from "./photo.js";
 import { openViewer } from "./viewer.js";
-import { autoCrop } from "./crop.js";
+import { editPage } from "./edit.js";
+import { autoCrop, findCorners } from "./crop.js";
 import { toast } from "./dialog.js";
 import { auth } from "./firebase.js";
 import { APPS_SCRIPT_URL } from "./config.js";
@@ -32,22 +33,36 @@ export function buildPdf(pages) {
 
 async function toPage(file, crop = true) {
   const img = new Image();
-  img.src = URL.createObjectURL(file);
-  await img.decode();
+  await new Promise((ok, fail) => {
+    const timer = setTimeout(() => fail(new Error("the photo took too long to open")), 15000);
+    img.onload = () => { clearTimeout(timer); ok(); };
+    img.onerror = () => { clearTimeout(timer); fail(new Error("the photo could not be opened")); };
+    img.src = URL.createObjectURL(file);
+  });
   const s = Math.min(1, 1600 / Math.max(img.width, img.height));
   let c = h("canvas", {});
   c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
   URL.revokeObjectURL(img.src);
-  if (crop) c = autoCrop(c);
-  const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.75));
-  return { bytes: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height, url: c.toDataURL("image/jpeg", 0.3) };
+  let cropped = false;
+  if (crop) try { const out = autoCrop(c); cropped = out !== c; c = out; } catch (e) { console.warn("Auto crop failed", e); }
+  const data = c.toDataURL("image/jpeg", 0.75); // toBlob can stall in some web views
+  const bytes = Uint8Array.from(atob(data.split(",")[1]), (x) => x.charCodeAt(0));
+  return { bytes, w: c.width, h: c.height, url: data, cropped };
 }
 
 function download(href, name) {
   const a = h("a", { href, download: name });
   document.body.append(a); a.click(); a.remove();
 }
+
+// line icons for the camera and editor buttons
+export const svg = (d) => {
+  const el = document.createElement("span");
+  el.className = "ci"; el.setAttribute("aria-hidden", "true");
+  el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>';
+  return el;
+};
 
 // Live camera (phone camera or webcam). Calls onShot(blob, crop); onShot returns the page thumbnail.
 async function liveCamera(onShot, fallback) {
@@ -56,11 +71,34 @@ async function liveCamera(onShot, fallback) {
   video.muted = true;
   const round = (text, label, cls, fn) => h("button", { type: "button", class: cls, "aria-label": label, onclick: fn }, text);
   const zooms = h("div", { class: "cam-zoom" }), count = h("span", { class: "cam-count", role: "status" }, "Keep the paper inside the frame");
-  const flash = round("\u26a1", "Flash", "cam-ico", () => { torch = !torch; flash.classList.toggle("on", torch); track.applyConstraints({ advanced: [{ torch }] }).catch(() => {}); });
-  const auto = round("AUTO CROP", "Auto crop", "cam-mode on", () => { crop = !crop; auto.classList.toggle("on", crop); });
+  const flash = round(svg("M13 2 4 14h7l-1 8 9-12h-7z"), "Flash", "cam-ico", () => { torch = !torch; flash.classList.toggle("on", torch); track.applyConstraints({ advanced: [{ torch }] }).catch(() => {}); });
+  const auto = round("AUTO", "Auto crop", "cam-mode on", () => setMode(true));
+  const manual = round("MANUAL", "No auto crop", "cam-mode", () => setMode(false));
+  const setMode = (on) => { crop = on; auto.classList.toggle("on", on); manual.classList.toggle("on", !on); };
+  const done = round("Done", "Finish", "cam-done", () => close());
   const last = round("", "Done", "cam-last", () => close());
+  // live outline: shows what auto crop will cut
+  const outline = document.createElementNS("http://www.w3.org/2000/svg", "svg"), poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+  outline.setAttribute("class", "cam-outline"); outline.setAttribute("preserveAspectRatio", "none"); outline.append(poly);
+  const small = h("canvas", {});
+  const seen = () => {
+    const k = Math.max(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight) || 1;
+    const w = Math.min(video.videoWidth, video.clientWidth / k), h2 = Math.min(video.videoHeight, video.clientHeight / k);
+    return [(video.videoWidth - w) / 2, (video.videoHeight - h2) / 2, w, h2];
+  };
+  const watch = setInterval(() => {
+    if (!crop || !video.videoWidth) return poly.setAttribute("points", "");
+    const [sx, sy, sw, sh] = seen(), s = 240 / Math.max(sw, sh);
+    small.width = Math.round(sw * s); small.height = Math.round(sh * s);
+    const x = small.getContext("2d", { willReadFrequently: true });
+    x.drawImage(video, sx, sy, sw, sh, 0, 0, small.width, small.height);
+    const q = findCorners(x.getImageData(0, 0, small.width, small.height).data, small.width, small.height);
+    outline.setAttribute("viewBox", "0 0 " + small.width + " " + small.height);
+    poly.setAttribute("points", q ? q.join(" ") : "");
+    if (!taken && count.textContent !== "Saving...") count.textContent = q ? "Paper found, take the photo" : "Point at the paper";
+  }, 400);
   const stop = () => stream?.getTracks().forEach((t) => t.stop());
-  const close = () => { stop(); box.remove(); };
+  const close = () => { clearInterval(watch); stop(); box.remove(); };
   const start = async () => {
     stop();
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -77,27 +115,58 @@ async function liveCamera(onShot, fallback) {
   const shutter = round("", "Take photo", "cam-shutter", () => {
     if (!video.videoWidth) return;
     const c = h("canvas", {});
-    c.width = video.videoWidth; c.height = video.videoHeight;
-    c.getContext("2d").drawImage(video, 0, 0);
+    const [sx, sy, sw, sh] = seen();
+    c.width = Math.round(sw); c.height = Math.round(sh);
+    c.getContext("2d").drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
     count.textContent = "Saving...";
-    c.toBlob(async (b) => {
-      const url = await onShot(b, crop);
-      if (url) { last.replaceChildren(h("img", { src: url, alt: "" })); count.textContent = ++taken + " page(s). Tap the picture when done."; }
-    }, "image/jpeg", 0.92);
+    shutter.disabled = true;
+    // straight from the canvas: no blob callback that may never come
+    setTimeout(async () => {
+      try {
+        const data = c.toDataURL("image/jpeg", 0.92);
+        const bytes = Uint8Array.from(atob(data.split(",")[1]), (x) => x.charCodeAt(0));
+        const page = await onShot(new Blob([bytes], { type: "image/jpeg" }), crop);
+        if (page.error) count.textContent = page.error;
+        else {
+          last.replaceChildren(h("img", { src: page.url, alt: "" }));
+          count.textContent = ++taken + " saved" + (crop ? (page.cropped ? ", cropped" : ", edges not found (full photo)") : "") + ". Tap the picture when done.";
+        }
+      } catch (e) { count.textContent = "Not saved: " + e.message; }
+      shutter.disabled = false;
+    }, 30);
   });
-  const flip = round("\u21bb", "Switch camera", "cam-flip", () => { facing = facing === "environment" ? "user" : "environment"; start().catch(() => toast("Could not switch camera.", "error")); });
+  const flip = round(svg("M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"), "Switch camera", "cam-flip", () => { facing = facing === "environment" ? "user" : "environment"; start().catch(() => toast("Could not switch camera.", "error")); });
   box = h("div", { class: "cam cam-live", role: "dialog", "aria-label": "Camera" },
-    h("div", { class: "cam-top" }, flash, count, round("\u00d7", "Close camera", "cam-ico cam-close", close)),
-    h("div", { class: "cam-view" }, video, zooms),
-    h("div", { class: "cam-ctl" }, auto, h("div", { class: "cam-row" }, last, shutter, flip)));
+    h("div", { class: "cam-top" }, round("\u00d7", "Close camera", "cam-ico", close), flash),
+    h("div", { class: "cam-view" }, video, outline, count, zooms),
+    h("div", { class: "cam-ctl" }, h("div", { class: "cam-modes" }, auto, manual), h("div", { class: "cam-row" }, last, shutter, flip)));
   try {
     await start();
     document.body.append(box);
   } catch {
-    stop();
+    close();
     toast("Camera not available. Allow camera permission, or choose a photo.", "error");
     fallback();
   }
+}
+
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/"; // same version as the viewer
+/** every page of a PDF file (up to `room`) -> photo blobs */
+async function pdfToImages(file, room) {
+  if (!window.pdfjsLib) await new Promise((ok, fail) => document.head.append(h("script", { src: PDFJS + "pdf.min.js", onload: ok, onerror: () => fail(new Error("Could not load the PDF reader. Check the internet.")) })));
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+  const out = [];
+  for (let n = 1; n <= Math.min(pdf.numPages, room); n++) {
+    const page = await pdf.getPage(n), base = page.getViewport({ scale: 1 });
+    const view = page.getViewport({ scale: 1600 / Math.max(base.width, base.height) });
+    const c = h("canvas", {});
+    c.width = view.width; c.height = view.height;
+    await page.render({ canvasContext: c.getContext("2d"), viewport: view }).promise;
+    out.push(await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9)));
+  }
+  if (pdf.numPages > room) toast("Only the first " + room + " pages were added.", "error");
+  return out;
 }
 
 export function createScanner() {
@@ -105,41 +174,68 @@ export function createScanner() {
   // dirty: the person changed the photos; busy: still loading or reading them
   let dirty = false, busy = 0, failed = false, round = 0;
   const MAX = 5;
-  const input = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
+  const input = h("input", { type: "file", accept: "image/*", multiple: !/; wv\)/.test(navigator.userAgent), hidden: true }); // many in-app web views lose a multiple selection
+  const pdfInput = h("input", { type: "file", accept: "application/pdf", hidden: true });
+  const tile = (label, icon, fn) => { const b = h("button", { type: "button", class: "scan-tile", onclick: fn }, svg(icon), h("span", {}, label)); return b; };
   const thumbs = h("div", { class: "scan-pages" });
+  const warn = h("div", { class: "scan-warn", role: "alert", hidden: true });
+  let saved = null; // what load() was asked for, to try again
   const keep = btn("Save PDF to phone", "", () => download(URL.createObjectURL(buildPdf(pages)), "blue-book.pdf"));
-  const shoot = btn("Scan blue book", "", () => liveCamera(add, () => input.click()));
+  const shoot = tile("Scan", "M4 8h3l2-3h6l2 3h3v12H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", () => liveCamera(add, () => input.click()));
   const draw = () => {
-    thumbs.replaceChildren(...pages.map((p, i) => h("button", { type: "button", "aria-label": "Remove page " + (i + 1), onclick: () => { pages.splice(i, 1); dirty = true; draw(); } },
-      h("img", { src: p.url, alt: "Page " + (i + 1) }), h("span", {}, "\u00d7"))));
+    thumbs.replaceChildren(...pages.map((p, i) => h("div", { class: "scan-page" },
+      h("button", { type: "button", class: "scan-edit", "aria-label": "Crop or enhance page " + (i + 1), onclick: () => editPage(p.url, (c) => {
+        const url = c.toDataURL("image/jpeg", 0.8);
+        pages[i] = { bytes: Uint8Array.from(atob(url.split(",")[1]), (x) => x.charCodeAt(0)), w: c.width, h: c.height, url };
+        dirty = true; draw();
+      }) }, h("img", { src: p.url, alt: "" })),
+      h("button", { type: "button", class: "scan-x", "aria-label": "Remove page " + (i + 1), onclick: () => { pages.splice(i, 1); dirty = true; draw(); } }, "\u00d7"),
+      h("small", {}, "Page " + (i + 1) + " \u00b7 Edit"))));
     keep.hidden = !pages.length;
-    shoot.textContent = pages.length ? "Scan next page" : "Scan blue book";
+    shoot.querySelector("span:last-child").textContent = pages.length ? "Scan next" : "Scan";
   };
   async function add(blob, crop) {
     let page;
-    if (pages.length >= MAX) return void toast("Only " + MAX + " photos are allowed.", "error");
+    if (pages.length >= MAX) return { error: "Only " + MAX + " photos are allowed. Remove one first." };
     busy++;
     try { pages.push(page = await toPage(blob, crop)); dirty = true; }
-    catch { toast("Could not read this photo. Try again.", "error"); }
+    catch (e) { toast("Could not read this photo: " + e.message, "error"); return { error: "Not saved: " + e.message }; }
     finally { busy--; }
     draw();
-    return page?.url;
+    return page || { error: "Not saved. Try again." };
   }
+  pdfInput.addEventListener("change", async () => {
+    const f = pdfInput.files[0];
+    pdfInput.value = "";
+    if (!f) return;
+    if (pages.length >= MAX) return toast("Only " + MAX + " pages are allowed. Remove one first.", "error");
+    busy++;
+    toast("Reading the PDF...");
+    try { for (const blob of await pdfToImages(f, MAX - pages.length)) await add(blob, false); }
+    catch (e) { toast("Could not read the PDF: " + e.message, "error"); }
+    finally { busy--; }
+  });
   input.addEventListener("change", async () => {
-    for (const f of [...input.files]) await add(f);
+    const files = [...input.files];
+    let added = 0;
+    for (const f of files) if (!(await add(f))?.error) added++;
+    if (files.length > 1) toast(added + " of " + files.length + " photos added.", added < files.length ? "error" : undefined);
     input.value = "";
   });
   draw();
   return {
-    el: h("div", { class: "scan" }, shoot, btn("Choose photo", "", () => input.click()), keep, thumbs, input),
+    el: h("div", { class: "scan" }, h("p", { class: "scan-title" }, "Blue book pages (up to 5)"),
+      h("div", { class: "scan-tiles" }, shoot, tile("Photo", "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01", () => input.click()), tile("PDF file", "M6 3h9l4 4v14H6zM15 3v4h4M12 11v6M9 14l3-3 3 3", () => pdfInput.click())),
+      warn, thumbs, keep, input, pdfInput),
     getPdf: () => (dirty && pages.length ? buildPdf(pages) : null),
     removedAll: () => dirty && !pages.length,
     // why saving must wait, or "" when it can go ahead
-    blocked: () => (busy ? "Photos are still loading. Try Save again in a moment." : failed && dirty ? "The saved photos could not be loaded. Close and open Edit again." : ""),
-    reset: () => { round++; pages = []; dirty = failed = false; busy = 0; draw(); },
+    blocked: () => (busy ? "Photos are still loading. Try Save again in a moment." : failed && dirty ? "Choose Try again or Replace old photos first." : ""),
+    reset: () => { round++; pages = []; dirty = failed = false; busy = 0; warn.hidden = true; draw(); },
     // show what is already saved, so it can be removed or added to
-    load: async (fileId, photoUrl) => {
+    load: async function load(fileId, photoUrl) {
       const mine = round;
+      saved = [fileId, photoUrl]; failed = false; warn.hidden = true;
       busy++;
       try {
         const found = [];
@@ -149,7 +245,13 @@ export function createScanner() {
         }
         if (photoUrl) found.push(await toPage(await (await fetch(await fetchPhoto(photoUrl))).blob(), false));
         if (mine === round) { pages = [...found, ...pages]; draw(); }
-      } catch { if (mine === round) { failed = true; toast("Could not load the saved photos.", "error"); } }
+      } catch (e) {
+        if (mine !== round) return;
+        failed = true; warn.hidden = false;
+        warn.replaceChildren(h("p", {}, "The photos saved earlier could not be loaded (" + e.message + ")."),
+          btn("Try again", "", () => load(...saved)),
+          btn("Replace old photos", "", () => { failed = false; dirty = true; warn.hidden = true; draw(); }));
+      }
       finally { if (mine === round) busy--; }
     }
   };
@@ -178,8 +280,32 @@ export function scanPages(base64) {
   return out;
 }
 
-// same viewer as photos: zoom, rotate, print, download
-export const viewScan = (fileId) => openViewer("https://lh3.googleusercontent.com/d/" + fileId, "Blue book.pdf", "application/pdf");
+// centred placeholder page with a moving shine while Drive answers
+function loader() {
+  let seconds = 0, cancelled = false;
+  const note = h("p", {}, "Opening blue book...");
+  const tick = setInterval(() => (note.textContent = "Opening blue book... " + ++seconds + "s"), 1000);
+  const close = () => { clearInterval(tick); box.remove(); };
+  const box = h("div", { class: "load-back", role: "status" }, h("div", { class: "load-card" },
+    h("div", { class: "load-page", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {}), h("i", {}), h("i", {})),
+    note, btn("Cancel", "", () => { cancelled = true; close(); })));
+  document.body.append(box);
+  return { close, cancelled: () => cancelled };
+}
+
+export async function viewScan(fileId) {
+  const wait = loader();
+  try {
+    const [first, ...more] = scanPages(await fetchScan(fileId));
+    if (wait.cancelled()) return;
+    wait.close();
+    if (!first) return downloadScan(fileId);
+    openViewer(first, "Blue book", "image/jpeg", { more, download: () => downloadScan(fileId) });
+  } catch (e) {
+    wait.close();
+    if (!wait.cancelled()) toast("Could not open the blue book: " + e.message, "error");
+  }
+}
 
 export async function downloadScan(fileId) {
   try { download("data:application/pdf;base64," + await fetchScan(fileId), "blue-book.pdf"); }

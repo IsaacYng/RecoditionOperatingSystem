@@ -1,7 +1,8 @@
 import { logActivity } from "./log.js";
-import { collection, getDocs, doc, setDoc, updateDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { auth, db, secondaryAuth } from "./firebase.js";
+import { ask } from "./dialog.js";
 import { h, btn, setMsg, session, ROLES, skeleton } from "./ui.js";
 
 const msg = h("div", { class: "status", hidden: true });
@@ -64,6 +65,11 @@ function row(id, p) {
       catch (err) { setMsg(msg, "Could not update: " + (err.code || err.message), "error"); }
     }));
   }
+  if (boss && id !== auth.currentUser.uid && (session.root || !isAdmin)) acts.append(btn("Delete account", "danger", async () => {
+    if (!(await ask({ title: "Delete this account?", text: (p.name || p.email) + " will lose all access. To use the same email again, also delete it in Firebase Console > Authentication.", ok: "Delete", danger: true }))) return;
+    try { await deleteDoc(doc(db, "rms_staff", id)); logActivity("account deleted", "rms_staff", p.email || p.name); await load(); }
+    catch (err) { setMsg(msg, "Could not delete: " + (err.code || err.message), "error"); }
+  }));
   if (boss) acts.append(btn("Reset password", "", async () => {
     try { await sendPasswordResetEmail(auth, p.email); setMsg(msg, "Password reset email sent to " + p.email + ".", "ok"); }
     catch (err) { setMsg(msg, "Could not send: " + (err.code || err.message), "error"); }

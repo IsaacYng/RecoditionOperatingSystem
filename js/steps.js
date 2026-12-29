@@ -29,7 +29,7 @@ export function makeSteps(form) {
   function widen() {
     let run = [];
     for (const el of [...form.children, null]) {
-      if (el?.tagName === "LABEL" && !el.querySelector("textarea")) { el.classList.remove("wide"); if (!el.hidden && !el.classList.contains("step-off")) run.push(el); continue; }
+      if (el?.tagName === "LABEL" && !el.querySelector("textarea, input[type=file]")) { el.classList.remove("wide"); if (!el.hidden && !el.classList.contains("step-off")) run.push(el); continue; }
       if (el && (el.hidden || el.classList.contains("step-off"))) continue;
       if (run.length % 2) run.at(-1).classList.add("wide");
       run = [];
