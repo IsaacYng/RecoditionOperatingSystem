@@ -4,12 +4,12 @@ Bikers Phidim / Malik Recondition. Plain HTML, CSS and JavaScript (ES modules) w
 
 ## Structure
 - `index.html` - login + app (staff only)
-- `assets/js/config.js` - all settings (Firebase config, Apps Script URL)
-- `assets/js/firebase.js`, `app.js`, `drive-upload.js` - Firebase, UI logic, photo compress + upload
-- `assets/css/style.css`, `assets/img/favicon.svg`
+- `js/config.js` - all settings (Firebase config, Apps Script URL)
+- `js/firebase.js`, `app.js`, `drive-upload.js` - Firebase, UI logic, photo compress + upload
+- `css/ (split by task, loaded in number order)`, `img/favicon.svg`
 
 ## Setup
-1. The photo-upload backend is a Google Apps Script kept in your Google account, not in this repo. Deploy it as a Web app (Execute as: Me, Access: Anyone) and put the web app URL in `assets/js/config.js`. No shared secret is used: Apps Script checks the staff Firebase login token against Firestore, so only people the Firestore rules allow can upload.
+1. The photo-upload backend is a Google Apps Script kept in your Google account, not in this repo. Deploy it as a Web app (Execute as: Me, Access: Anyone) and put the web app URL in `js/config.js`. No shared secret is used: Apps Script checks the staff Firebase login token against Firestore, so only people the Firestore rules allow can upload.
 2. Firestore rules: only signed-in staff UIDs may read/write `items` (see Firebase Console > Firestore > Rules).
 3. Firebase Console > Authentication > Authorized domains: add your site domain.
 4. Run locally: `python3 -m http.server 8000`, then open http://localhost:8000 (not by double click).

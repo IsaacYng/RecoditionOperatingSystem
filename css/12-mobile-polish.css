@@ -1,0 +1,78 @@
+/* bottom bar and card quick actions */
+.bottom-nav{display:none}
+.quick{display:inline-flex;gap:8px;margin-right:8px;flex-wrap:wrap}.quick button{min-height:40px;padding:0 16px;border-radius:10px;border:1px solid #0f6b7355;background:#0f6b7312;color:inherit;font-weight:700;font-size:.82rem}
+@media (max-width:600px){
+  .top-tools>button:first-child{display:none}
+  .app-footer{display:none}
+  #app{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));background:var(--surface,var(--card,#fff));border-top:1px solid #8884}
+  .bottom-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;border:0;background:transparent;color:inherit;font-size:.68rem;font-weight:700;opacity:.65}
+  .bottom-nav button.on{opacity:1;color:#c2600a}
+  .bottom-nav .bn-add{opacity:1}
+  .bn-add b{display:grid;place-items:center;width:46px;height:46px;margin-top:-22px;border-radius:50%;background:#034a4f;color:#fff;font-size:1.6rem;box-shadow:0 4px 12px #0004}
+  .bottom-nav b{line-height:1;font-size:1.2rem}
+}
+@media (max-width:600px) and (prefers-color-scheme:dark){.bottom-nav{background:var(--surface,var(--card,#15252b))}}
+
+/* one card per record on phones */
+@media (max-width:600px){
+  .sec .xl{overflow:visible;border:0;background:transparent;box-shadow:none}
+  .sec .xl table,.sec .xl tbody,.sec .xl tr,.sec .xl td{display:block;width:auto;min-width:0;max-width:none}
+  .sec .xl thead,.sec .xl td:first-child{display:none}
+  .sec .xl tr{margin-bottom:12px;padding:6px 14px;border:1px solid #8884;border-radius:14px;background:var(--surface,var(--card,transparent))}
+  .sec .xl td{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border:0;position:static;text-align:right;white-space:normal;background:transparent}
+  .sec .xl td::before{content:attr(data-label);text-align:left;font-size:.72rem;font-weight:700;text-transform:uppercase;opacity:.6}
+  .sec .xl td[data-label]:nth-child(2){font-size:1.05rem;font-weight:800}
+  .sec .xl td.td-act{align-items:center;justify-content:flex-start;border-top:1px solid #8883;padding-top:10px}
+  .sec .xl td.td-act::before{display:none}.sec .xl td.td-act .dots{margin-left:auto}
+}
+
+.quick .more{display:none}
+@media (max-width:600px){
+  .sec .toolbar>button.add-btn{display:none}
+  .quick .more{display:inline-block}
+  .sec .xl tr:not(.open)>td[data-label]:nth-child(n+6){display:none}
+}
+
+/* form steps */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.steps button{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;border-bottom:3px solid #8883;background:transparent;color:inherit;font-size:.72rem;font-weight:700;padding:4px 2px 8px;opacity:.6}
+.steps b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#8883}
+.steps button.on{opacity:1;border-bottom-color:#c2600a}.steps .on b{background:#c2600a;color:#fff}
+form.modal.crud-form .step-off,form.crud-form .step-bar [hidden]{display:none}
+.step-bar{display:flex;gap:10px;position:sticky;bottom:-22px;padding:10px 0;background:var(--surface,var(--card,#fff));z-index:2}
+.step-bar button{flex:1;min-height:46px;border-radius:12px;font-weight:700}.step-bar .st-next{background:#034a4f;color:#fff;border:0}
+@media (prefers-color-scheme:dark){.step-bar{background:var(--surface,var(--card,#15252b))}}
+/* one shape for every control */
+#app .sec button:not(.dots,.more,.cf-x),#app .sec input,#app .sec select,#app .sec textarea{border-radius:12px}
+#app .sec input:not([type=checkbox],[type=radio],[type=file]),#app .sec select{min-height:44px}
+#app .sec h3{font-size:1.05rem;margin:14px 0 8px}
+:focus-visible{outline:3px solid #ffa114;outline-offset:2px}
+form.modal.crud-form.pay-form>label:first-of-type,form.modal.crud-form.pay-form>label:last-of-type{grid-column:1/-1}
+form.modal>label.pay-other[hidden]{display:none}form.modal.crud-form>label.pay-other{grid-column:1/-1}
+
+/* tight payment form; secondary buttons look like buttons */
+form.modal.crud-form.pay-form{gap:12px 10px;padding:18px}
+form.modal.crud-form.pay-form>label:nth-of-type(2){grid-column:1/-1}
+.pay-form .files{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0}
+.pay-form .files button{min-width:0;min-height:40px;padding:0 2px;font-size:.75rem;white-space:nowrap}
+form.modal.pay-form p:not(.cf-xl){margin:0}
+form.modal.pay-form p:has([type=submit]){display:grid;grid-template-columns:2fr 1fr;gap:8px}
+form.modal.pay-form .cf-xl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pay-form .cf-xl button{width:100%;padding:6px 4px;line-height:1.2}
+#app .pay-form .files button,#app .pay-form .cf-xl button,#app .pay-form p button:not([type=submit]),#app .crud-form .cf-xl button{border:1.5px solid #0f6b7380;background:#0f6b7314;font-weight:700}
+
+/* import drop box: everything stacked and centred */
+#app .imp-box label.imp-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;text-align:center;text-transform:none}
+#app .imp-box label.imp-drop>*{margin:0;max-width:100%}
+/* add entry: full-width fields and buttons */
+#ledger-root form.modal.crud-form:not(.pay-form)>label{grid-column:1/-1}
+form.modal.crud-form .cf-save button{width:100%;min-height:48px;border-radius:12px}
+form.modal.crud-form:not(.pay-form) .cf-xl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.crud-form:not(.pay-form) .cf-xl button{width:100%;min-height:44px}
+
+/* steps: hidden stays hidden, no lonely half fields, Save sits beside Back */
+#app form.modal.crud-form>.step-off{display:none!important}
+form.modal.crud-form>label.wide{grid-column:1/-1}
+form.modal.crud-form>label:has(>input[type=file]){display:none}
+.step-bar>.cf-save{flex:2;margin:0;display:flex}.step-bar>.cf-save[hidden]{display:none}

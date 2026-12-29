@@ -1,0 +1,62 @@
+/* Viewer: a card in the middle of the screen */
+#lightbox{position:fixed;inset:0;z-index:110;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(8,30,36,.6);backdrop-filter:blur(6px);border:0;border-radius:0}
+.vw-card{display:flex;flex-direction:column;width:min(680px,100%);height:min(88vh,760px);height:min(88dvh,760px);background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.35);animation:pop .2s ease}
+.vw-top{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--border);flex:none}
+.vw-name{flex:1;min-width:0}
+.vw-name strong{display:block;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vw-name small{color:var(--muted)}
+.vw-top button{flex:none;border:1px solid var(--border);background:#fff;color:var(--text);font-size:1.05rem}
+.vw-frame{flex:1;min-height:0;display:flex;flex-direction:column;margin:12px;border-radius:12px;overflow:hidden;background:#2b3033}
+.vw-bar{align-items:center;justify-content:center;padding:6px;color:#fff;flex:none}
+.vw-bar button{font-weight:600}
+.vw-bar button:disabled,.vw-top button:disabled{opacity:.35}
+.vw-bar span{background:#14181a;border-radius:6px;padding:3px 8px;min-width:48px;text-align:center}
+.vw-bar .vw-count:empty{display:none}
+.vw-count{margin-right:6px}
+.vw-stage{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:flex-start;touch-action:pan-x pan-y;padding:10px;background:#e6ebee}
+.vw-page{margin:auto;width:100%;flex:none}
+#lightbox .vw-page img,#lightbox .vw-page canvas{display:block;width:100%;height:auto;max-width:none;max-height:none;margin:0 0 10px;background:#fff;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.vw-msg{color:var(--text);text-align:center;padding:40px 16px}
+.vw-msg button{background:var(--primary);color:#fff;border:0;border-radius:99px;padding:8px 18px;font-weight:700}
+@media(min-width:900px){.vw-card{width:min(720px,80vw)}}
+#uploading{z-index:120}
+#printArea{display:none}
+@media print{
+  body.viewer-print>*:not(#printArea){display:none!important}
+  body.viewer-print #printArea{display:block}
+  body.viewer-print #printArea,body.viewer-print #printArea *{visibility:visible}
+  #printArea img{display:block;max-width:100%;max-height:100vh;margin:0 auto;page-break-after:always}
+  #printArea img:last-child{page-break-after:auto}
+}
+
+/* clear, large viewer buttons */
+.vw-top button{width:auto;height:44px;min-height:44px;padding:0 14px;border-radius:12px;display:flex;align-items:center;gap:6px;font-weight:700}
+.vw-top button em{font-style:normal;font-size:.85rem}
+.vw-top button.main{background:#024950;border-color:#024950;color:#fff}
+.vw-top button.shut{width:44px;padding:0;justify-content:center;background:#fdecef;border-color:#f6c9d2;color:#b4233f}
+.vw-status{display:flex;justify-content:center;gap:10px;padding:8px;color:#fff;font-size:.85rem;flex:none}
+.vw-status span{background:#14181a;border-radius:6px;padding:3px 10px;min-width:52px;text-align:center}
+.vw-status .vw-count:empty{display:none}
+.vw-bar{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:0 12px calc(12px + env(safe-area-inset-bottom,0px));font-size:.75rem}
+.vw-bar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:62px;padding:6px 2px;border:1.5px solid var(--border);border-radius:14px;background:#fff;color:#024950}
+.vw-bar button em{font-style:normal;font-weight:700;white-space:nowrap;color:var(--text)}
+.vw-bar button:hover{background:#e3f4f5}
+.vw-bar button:active{transform:scale(.95)}
+.vw-bar button.main{background:#ffa114;border-color:#ffa114;color:#1b1200}
+.vw-bar button.main em{color:#1b1200}
+@media(max-width:420px){.vw-top button.main em{display:none}.vw-top button.main{width:44px;padding:0;justify-content:center}}
+
+/* password eye */
+.pw{display:block;position:relative}
+.pw>input{width:100%;box-sizing:border-box;padding-right:48px!important}
+.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;min-height:40px;padding:0;border:0;background:none;color:var(--muted);display:flex;align-items:center;justify-content:center;border-radius:10px}
+.pw-eye[aria-pressed="true"]{color:#024950;background:#e3f4f5}
+.login-form-side input[data-eye]{background-image:none!important}
+/* login in the same teal and orange as the app */
+.login-wrap{background:#e6eef0}
+.login-hero{background:linear-gradient(160deg,#0b5f66,#002226)}
+.hero-logo{color:#ffa114}
+.login-form-side input{border-bottom-color:#c6dfe1}
+.login-form-side input:focus{border-bottom-color:#024950}
+.login-btn{background:linear-gradient(135deg,#0b5f66,#00333a);box-shadow:0 8px 18px rgba(2,73,80,.3);padding:13px 42px}
+.login-form-side .link-btn{color:#024950;font-weight:700}

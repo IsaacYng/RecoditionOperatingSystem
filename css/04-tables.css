@@ -1,0 +1,43 @@
+/* Excel-style tables */
+.xl{overflow-x:auto;background:#fff;border:1px solid var(--border);margin:10px 0}
+.xl table{width:100%;border-collapse:collapse;font-size:.85rem}
+.xl th,.xl td{padding:11px 14px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.xl th{background:#f3f1fc;color:var(--muted);text-transform:uppercase;font-size:.72rem;letter-spacing:.05em}
+.xl tbody tr:hover{background:#faf9ff}
+.dots{padding:4px 12px;font-size:1.1rem}
+#menu{position:fixed;z-index:80;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(24,18,48,.18);display:flex;flex-direction:column;min-width:170px;padding:5px}
+#menu button{border:0;background:none;text-align:left;padding:10px 12px;color:var(--text)}
+#menu button:hover{background:#f3f1fc}#menu button.danger{color:var(--err)}
+.empty{text-align:center;color:var(--muted);padding:34px 12px;background:#fff;border:1px dashed var(--border);border-radius:12px;margin:10px 0}
+.empty svg{opacity:.45;margin-bottom:8px}
+.ico{vertical-align:-4px;margin-right:10px;flex:none}
+.modal:has(#stmtOut){width:min(760px,96vw)}
+@media print{.modal:has(#stmtOut){position:static;transform:none;box-shadow:none;max-height:none;overflow:visible}}
+
+/* ---------- Responsive: mobile and PC ---------- */
+html,body{max-width:100%;overflow-x:hidden}
+#app .container,.sec{min-width:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px}
+.toolbar>input{flex:1 1 220px;min-width:0}
+#dash-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.row-actions{flex-wrap:wrap}
+/* 3-dot column stays visible while scrolling a table sideways */
+.xl th:last-child:not(:first-child),.xl td:last-child:has(.dots){position:sticky;right:0;background:#fff;box-shadow:-6px 0 8px -6px rgba(24,18,48,.18)}
+.xl th:last-child:not(:first-child){background:#f3f1fc}
+
+@media(max-width:899px){
+  #app .container{margin:0;max-width:100%;padding:12px}
+  input,select,textarea{font-size:16px}
+  button,.btn{min-height:40px}
+  .toolbar>select{flex:1 1 130px}
+  .toolbar>button{flex:1 1 100%}
+  .xl th,.xl td{padding:10px}
+  .modal,.modal:has(#stmtOut){top:auto;bottom:0;left:0;transform:none;width:100%;max-height:92vh;max-height:92dvh;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+}
+@media(min-width:900px){
+  #app .container{max-width:none;padding:24px 32px}
+  .modal:not(:has(#stmtOut)){width:min(720px,90vw)}
+  .modal:not(:has(#stmtOut))>label,.modal form>label{display:inline-block;width:calc(50% - 12px);margin-right:8px;vertical-align:top}
+}
+@media print{.modal:has(#stmtOut){width:100%}}
+

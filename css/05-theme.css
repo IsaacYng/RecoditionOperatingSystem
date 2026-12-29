@@ -1,0 +1,32 @@
+/* ---------- DOS look: deep teal + orange ---------- */
+:root{--bg:#f3f6f8;--primary:#024950;--border:#e3e8ee;--text:#0f1b2d;--muted:#566676}
+body,button,input,select,textarea{font-family:"Plus Jakarta Sans",system-ui,sans-serif}
+.btn{background:linear-gradient(135deg,#0b5f66,#00333a);border-color:#024950;color:#fff;border-radius:12px}
+.btn.danger{background:#fff;color:var(--err);border-color:#f3c5cd}
+#drawer{background:#003135;color:#c6dfe1;border:0}
+.drawer-brand strong{color:#fff}.drawer-brand small{color:#8fb7bb}
+#drawer nav button{color:#c6dfe1;border-radius:12px}
+#drawer nav button.active{background:#ffa114;color:#1b1200}
+.who{color:#8fb7bb;border-color:#ffffff22}
+#app h2{font-weight:800;border-left:5px solid #ffa114;padding-left:10px}
+.stat{background:#fff;border:1px solid var(--border);border-top:3px solid #ffa114;border-radius:14px}
+.xl{border-radius:16px;box-shadow:0 6px 20px rgba(15,27,45,.06)}
+.xl th,.xl th:last-child:not(:first-child){background:#f1f4f8;color:var(--muted)}
+.xl tbody tr:hover,#menu button:hover{background:#e3f4f5}
+.xl td:first-child{color:var(--muted);font-weight:700}
+.badge{border-radius:99px;padding:3px 10px}
+.badge.available,.badge.solved,.badge.approved{background:#e4f7ee;color:#087a4a}
+
+/* Styled dropdown */
+select{appearance:none;-webkit-appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23024950' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/18px;padding-right:38px}
+#dd{position:fixed;z-index:90;overflow-y:auto;overscroll-behavior:contain;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 16px 40px rgba(0,49,53,.22);padding:6px}
+#dd button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:10px;padding:11px 12px;color:var(--text);font-weight:600}
+#dd button:hover{background:#e3f4f5}
+#dd button.on{background:#024950;color:#fff}
+#dd small{display:block;font-weight:500;opacity:.65}
+#dd>small{display:block;padding:10px 12px;color:var(--muted)}
+
+#uploading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,49,53,.35)}
+#uploading div{background:#fff;border-radius:16px;padding:20px 22px;width:min(320px,86vw);text-align:center;font-weight:700;color:var(--text)}
+#uploading progress{width:100%;height:12px;margin-top:12px;accent-color:#ffa114}
+

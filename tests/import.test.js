@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTable, readDate, checkRows } from "../assets/js/import-core.js";
+import { parseTable, readDate, checkRows } from "../js/import-core.js";
 
 test("reads CSV with quotes and text copied from Excel", () => {
   assert.deepEqual(parseTable('a,b\r\n"1,5","say ""hi"""\n'), [["a", "b"], ["1,5", 'say "hi"']]);

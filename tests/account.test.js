@@ -1,7 +1,7 @@
 // Run with: npm test   (checks the money calculation before every upload)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { account } from "../assets/js/account.js";
+import { account } from "../js/account.js";
 
 const bike = (id, total, day, extra = {}) => ({ id, total, createdAt: { seconds: day, toDate: () => new Date(Date.UTC(2026, 0, day, 6)) }, ...extra });
 const paid = (amount, extra = {}) => ({ type: "credit", amount, date: "2026-02-01", ...extra });
