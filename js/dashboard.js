@@ -39,7 +39,7 @@ export async function loadDashboard() {
       h("div", { class: "home-baki" }, h("span", {}, "Total baki from recondition"), h("strong", {}, money(total)),
         ...ledgers.filter((m) => m.baki > 0).map((m) => h("div", {}, h("span", {}, m.name), h("b", {}, money(m.baki)))),
         canSee("secLedger") ? h("button", { type: "button", onclick: go("secLedger") }, "Open ledger") : ""),
-      card("To do today", ...(tasks.length ? tasks.map(([l, n, s]) => line(l, n, s, "due")) : [h("p", { class: "muted" }, "Nothing is waiting.")])),
+      card("To do today", ...(tasks.length ? tasks.map(([l, n, s]) => line(l, n, s, "due")) : [h("p", { class: "home-clear" }, "\u2713 All done for today. Nothing is waiting.")])),
       card("Stock", line("Bikes available", held.length, "secStock"), line("Money in stock", money(value), "secStock"),
         oldest ? line("Oldest: " + [oldest.brand, oldest.modelName].filter(Boolean).join(" "), age(oldest) + " days", "secStock") : ""),
       card("Incomplete papers", line("No blue book saved", noBook, "secExchange", noBook ? "due" : ""),

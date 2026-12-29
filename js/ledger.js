@@ -5,9 +5,10 @@ import { ask } from "./dialog.js";
 import { toast } from "./dialog.js";
 import { logActivity } from "./log.js";
 import { createCrud } from "./crud.js";
-import { payMethod, h, btn, money, table, canWrite, skeleton, session } from "./ui.js";
+import { emptyState, payMethod, h, btn, money, table, canWrite, skeleton, session } from "./ui.js";
 import { db } from "./firebase.js";
 import { collection, doc, getDocs, writeBatch, addDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { renderReport, exportPdf } from "./statement.js";
 import { BUSINESS_NAME } from "./config.js";
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -16,6 +17,12 @@ let exchanges = [];
 // "" = showroom ledger, otherwise a mela id. Every mela gets its ledger automatically.
 let scope = "", wanted = null;
 const norm = (id) => (melas.some((m) => m.id === id) ? id : "");
+// payment receipt as text: the phone's share sheet, or WhatsApp where there is none
+function sendReceipt(e) {
+  const text = [BUSINESS_NAME, "Payment receipt", ledgerName(), "Date: " + e.date, "Amount: " + money(e.amount), e.note || ""].filter(Boolean).join("\n");
+  if (navigator.share) navigator.share({ text }).catch(() => {});
+  else window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+}
 const inScope = (e) => norm((e.exchangeId && exchanges.find((x) => x.id === e.exchangeId)?.melaId) ?? e.melaId) === scope;
 const mine = () => exchanges.filter((x) => norm(x.melaId) === scope);
 const entries = () => crud.getItems().filter(inScope);
@@ -50,7 +57,8 @@ function status(e) {
 
 const crud = createCrud({
   actions: [["Yes, I paid this", confirmPay, mayConfirm], ["Dispute", disputePay, mayConfirm],
-    ["Cheque cleared", cheque("cleared", "Cheque cleared?", "Cleared"), chequeOpen], ["Cheque bounced", cheque("bounced", "Cheque bounced?", "Bounced"), chequeOpen]],
+    ["Cheque cleared", cheque("cleared", "Cheque cleared?", "Cleared"), chequeOpen], ["Cheque bounced", cheque("bounced", "Cheque bounced?", "Bounced"), chequeOpen],
+    ["Send receipt", (e) => sendReceipt(e), (e) => e.type === "credit"]],
   col: "ledger", root: "ledger-root", noun: "entry", sort: "date",
   fields: [
     { name: "date", label: "Date", type: "date", required: true },
@@ -63,7 +71,7 @@ const crud = createCrud({
   defaults: () => ({ date: today() }),
   validate: (d) => (((d.melaId = scope), (d.confirm = d.type === "credit" ? "pending" : ""), !d.date) ? "Date is required." : !(d.amount > 0) ? "Amount must be more than 0." : null),
   cols: [["Date", (e) => e.date], ["Debit", (e) => e.type === "debit" ? money(e.amount) : ""], ["Credit", (e) => e.type === "credit" ? money(e.amount) : ""], ["From", (e) => (e.type === "credit" ? partyName(e.party) : "")], ["Status", status], ["Note", (e) => e.note]],
-  onChange: () => exchanges.length && drawSettle(),
+  onChange: () => { if (exchanges.length) { drawSettle(); showReport(); } },
   remove: async (e) => {
     const b = writeBatch(db);
     b.delete(doc(db, "ledger", e.id));
@@ -82,15 +90,16 @@ let last = null;
 const fromIn = h("input", { type: "date" });
 const toIn = h("input", { type: "date" });
 const out = h("div", { id: "stmtOut" });
-const acts = h("p", { hidden: true }, btn("Print / Save PDF", "btn", () => window.print()), " ", btn("Download CSV", "", downloadCsv));
+const acts = h("p", { hidden: true }, btn("Export PDF", "btn", () => exportPdf(last, reportMeta())), " ", btn("Export Excel (CSV)", "", downloadCsv));
 const fmtBal = (n) => money(Math.abs(n)) + (n > 0 ? " Dr" : n < 0 ? " Cr" : "");
 const sign = (e) => (e.type === "credit" ? -e.amount : e.amount);
 
+const reportMeta = () => ledgerName() + " \u00b7 Showroom \u21c4 " + partyName(sParty.value);
 function generate() {
   const from = fromIn.value, to = toIn.value;
   const mineOnly = (x) => partyKey(x.party) === sParty.value;
   const virtual = mine().filter(mineOnly).flatMap((x) => {
-    const note = x.brand + " " + x.modelName + " " + x.regNo + (x.customerName ? " (" + x.customerName + ")" : ""), date = x.createdAt?.toDate().toLocaleDateString("en-CA") || today();
+    const note = [x.brand, x.modelName, x.regNo].filter(Boolean).join(" ") + (x.customerName ? " (" + x.customerName + ")" : ""), date = x.createdAt?.toDate().toLocaleDateString("en-CA") || today();
     const linked = crud.getItems().filter((i) => i.exchangeId === x.id).reduce((s, i) => s + i.amount, 0);
     const rest = (x.paidAmount || 0) - linked;
     return [{ party: PARTY, type: "debit", amount: totalOf(x), date, note: "Exchange baki: " + note },
@@ -98,7 +107,8 @@ function generate() {
   });
   const all = [...entries().filter(counts).filter(mineOnly), ...virtual]
     .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
-  if (!all.length) { acts.hidden = true; return out.replaceChildren(h("div", { class: "status error" }, "No entries yet.")); }
+  if (!all.length) { acts.hidden = true; return out.replaceChildren(emptyState("secLedger", "No transactions yet", undefined,
+    canWrite("ledger") ? btn("+ Payment received", "empty-go", pay) : "")); }
   let bal = all.filter((e) => from && e.date < from).reduce((s, e) => s + sign(e), 0);
   const opening = bal;
   let dr = 0, cr = 0;
@@ -108,21 +118,7 @@ function generate() {
     return { e, bal };
   });
   last = { party: PARTY, from, to, opening, lines, dr, cr, closing: bal };
-  const s = last, td = (t, c) => h("td", { class: c || "" }, t), th = (t, c) => h("th", { class: c || "" }, t);
-  const rows = [h("tr", { class: "open" }, td(s.from || "", "d"), td("Opening balance", "t"), td("", "num"), td("", "num"), td(fmtBal(s.opening), "num bal"))];
-  s.lines.forEach(({ e, bal: b }) => rows.push(h("tr", {}, td(e.date, "d"), td(e.note || "", "t"), td(e.type === "debit" ? money(e.amount) : "", "num dr"), td(e.type === "credit" ? money(e.amount) : "", "num cr"), td(fmtBal(b), "num bal"))));
-    const meaning = s.closing > 0 ? " (recondition has to pay showroom)" : s.closing < 0 ? " (showroom has to pay recondition)" : " (settled)";
-  const sum = (label, value, cls) => h("div", { class: "sum " + cls }, h("small", {}, label), h("strong", {}, value));
-  out.replaceChildren(
-    h("div", { class: "letter" }, h("strong", {}, "Samriddhi And Brothers Auto Pvt. Ltd."), h("span", {}, BUSINESS_NAME),
-      h("h2", {}, "Statement of account \u00b7 " + ledgerName()), h("span", {}, "Showroom \u21c4 " + partyName(sParty.value)),
-      h("small", {}, "Period: " + (s.from || "start") + " to " + (s.to || "today") + " \u00b7 Generated " + today())),
-    h("div", { class: "sums" }, sum("Opening", fmtBal(s.opening), ""), sum("Debit (to pay)", money(s.dr), "dr"), sum("Credit (paid)", money(s.cr), "cr"), sum("Closing", fmtBal(s.closing), "close")),
-    h("table", { class: "stmt" },
-      h("thead", {}, h("tr", {}, th("Date"), th("Details"), th("Debit", "num"), th("Credit", "num"), th("Balance", "num"))),
-      h("tbody", {}, rows)),
-    h("div", { class: "closing" }, h("small", {}, "Closing balance" + meaning), h("strong", {}, fmtBal(s.closing)))
-  );
+  renderReport(out, last, reportMeta());
   acts.hidden = false;
 }
 
@@ -206,13 +202,15 @@ const range = (from, to) => () => { fromIn.value = from; toIn.value = to; genera
 const thisMonth = () => range(today().slice(0, 7) + "-01", today())();
 fromIn.addEventListener("change", () => generate());
 toIn.addEventListener("change", () => generate());
-const stmt = h("div", { class: "panel modal stmt-modal", hidden: true },
-  h("div", { class: "stmt-head" }, h("h3", {}, "Statement"), btn("\u2715", "shut", () => (stmt.hidden = true))),
-  h("div", { class: "files" }, btn("All time", "", range("", "")), btn("This month", "", thisMonth)),
-  h("label", {}, "Account of", sParty), h("div", { class: "stmt-dates" }, h("label", {}, "From", fromIn), h("label", {}, "To", toIn)),
+const stmt = h("div", { class: "panel stmt-modal stmt-inline" },
+  
+  h("label", {}, "Account of", sParty), h("div", { class: "stmt-dates" }, h("label", {}, "From", fromIn), h("label", {}, "To", toIn)), h("div", { class: "lr-actions" }, btn("Generate", "btn lr-go", generate), h("button", { type: "button", class: "lr-toggle", onclick: () => openEntries() }, "Edit / Confirm")),
   out, acts);
 const root = document.getElementById("ledger-root");
-const openStmt = () => { options(sParty); stmt.hidden = false; generate(); };
+const showReport = () => {
+  options(sParty); generate(); labelEntries();
+  sParty.closest("label").hidden = sParty.options.length < 2; // nothing to choose
+};
 const addEntry = [...root.querySelectorAll(".toolbar button")].find((x) => x.textContent.startsWith("+"));
 addEntry.remove(); // rarely used: opened from inside the payment form
 const payBtn = btn("+ Payment received", "act add-btn", pay);
@@ -221,9 +219,33 @@ const more = (label, cls, fn) => btn(label, cls, () => { payForm.hidden = true; 
 payForm.append(h("p", { class: "cf-xl" }, more("Other entry", "", () => addEntry.click()),
     more("Import from Excel", "cf-in", () => document.dispatchEvent(new CustomEvent("rms-page-import", { detail: "ledger" }))),
     more("Export CSV", "", () => document.dispatchEvent(new CustomEvent("rms-export", { detail: { col: "ledger", rows: entries() } })))));
-const bar = h("div", { class: "toolbar ledger-actions" }, btn("Statement", "act act-main", openStmt), payBtn);
-root.prepend(bar, settleBox, h("h3", {}, "Entries"));
-root.append(stmt, payForm);
+const bar = h("div", { class: "toolbar ledger-actions" }, payBtn);
+// entries (edit, confirm, delete) open in a popup above the report
+let popup = null;
+function openEntries() {
+  if (!popup) {
+    const parts = [...root.children].filter((el) => el !== bar && el !== stmt && el !== settleBox && !el.classList.contains("modal"));
+    popup = h("div", { class: "ent-back", hidden: true, onclick: (e) => { if (e.target === popup) popup.hidden = true; } },
+      h("div", { class: "ent-box", role: "dialog", "aria-label": "Ledger entries" },
+        h("div", { class: "ent-head" }, h("h3", {}, "Entries"), h("button", { type: "button", class: "ent-x", "aria-label": "Close", onclick: () => (popup.hidden = true) }, "\u00d7")),
+        h("div", { class: "ent-list" }, parts)));
+    root.append(popup);
+  }
+  popup.hidden = false;
+}
+function labelEntries() {
+  const waiting = entries().filter((e) => e.confirm === "pending").length;
+  stmt.querySelector(".lr-toggle").textContent = "Edit / Confirm" + (waiting ? " (" + waiting + ")" : "");
+}
+// the report opens on the last three months
+function lastThreeMonths() {
+  const d = new Date(), day = (x) => x.toLocaleDateString("en-CA");
+  toIn.value = day(d);
+  d.setMonth(d.getMonth() - 3);
+  fromIn.value = day(d);
+}
+root.prepend(bar, stmt);
+root.append(payForm);
 
 const navButton = document.querySelector('#drawer [data-sec="secLedger"]');
 navButton.addEventListener("click", () => { scope = wanted ?? ""; wanted = null; }, true);
@@ -232,8 +254,10 @@ export const loadLedger = async () => {
   navButton.dataset.place = scope;
   navButton.classList.toggle("active", !scope);
   document.getElementById("page-title").textContent = ledgerName();
-  stmt.hidden = payForm.hidden = true;
+  payForm.hidden = true;
+  if (popup) popup.hidden = true;
+  lastThreeMonths();
   payBtn.hidden = !canWrite("ledger");
-  try { await loadSettle(); await crud.load(); drawSettle(); } catch (err) { settleBox.textContent = "Could not load ledger: " + (err.code || err.message); }
+  try { await loadSettle(); await crud.load(); drawSettle(); showReport(); } catch (err) { settleBox.textContent = "Could not load ledger: " + (err.code || err.message); }
 };
 export const resetLedger = () => crud.reset();

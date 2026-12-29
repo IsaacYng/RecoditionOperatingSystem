@@ -60,8 +60,25 @@ export function openMenu(at, acts) {
   m.style.left = Math.max(8, r.right - m.offsetWidth) + "px";
   m.style.top = Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8) + "px";
 }
+// friendly empty screen: icon, what is missing, what to do next
+const HINTS = {
+  secExchange: "Tap Add to record an exchange bike.",
+  secLedger: "Payments and exchange amounts will appear here. Mela money is in Mela Ledger.",
+  secStock: "Exchange and own bikes that are not sold appear here.",
+  secOwn: "Tap Add to record a bike bought directly.",
+  secFollow: "All caught up. Nothing to follow up.",
+  secIssues: "No trouble reported. Tap Add to raise one.",
+  secMela: "Create a mela from the menu to start.",
+  secReports: "Records will appear here once data is added."
+};
+export function emptyState(iconName, title, hint = HINTS[iconName], action) {
+  if (/matches your search/.test(title)) hint = "Try another name, mobile or bike number.";
+  if (/sold/.test(title)) hint = "Bikes marked as sold appear here with their profit.";
+  return h("div", { class: "empty empty-state" }, h("div", { class: "empty-ring" }, icon(iconName, 40)),
+    h("strong", {}, title.replace(/\.$/, "")), hint ? h("p", {}, hint) : "", action || "");
+}
 export function table(cols, rows, actions, iconName, empty) {
-  if (!rows.length) return h("div", { class: "empty" }, icon(iconName, 56), h("div", {}, empty));
+  if (!rows.length) return emptyState(iconName, empty);
   return h("div", { class: "xl" }, h("table", {},
     h("thead", {}, h("tr", {}, ["S.N", ...cols.map((c) => c[0]), ...(actions ? ["Actions"] : [])].map((t) => h("th", {}, t)))),
     h("tbody", {}, rows.map((row, i) => {
