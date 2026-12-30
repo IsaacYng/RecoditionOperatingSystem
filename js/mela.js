@@ -2,10 +2,29 @@ import { partyKey, partyName } from "./party.js";
 // Mela (exchange fair): where and when, and the account of each one
 import { collection, addDoc, updateDoc, deleteDoc, doc, getDocs, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { payMethod, h, btn, money, table, setMsg, canWrite, skeleton, icon, canDelete, emptyState } from "./ui.js";
+import { payMethod, h, btn, money, table, setMsg, canWrite, skeleton, icon, canDelete, emptyState, session } from "./ui.js";
 import { ask, toast } from "./dialog.js";
 import { logActivity } from "./log.js";
 import { account, counts } from "./account.js";
+
+// a mela called "Showroom Exchange" is a mistake: move its records back to the showroom
+const isShowroomName = (name) => /^\s*showroom(\s+exchange)?\s*$/i.test(name || "");
+let showroomAsked = false;
+async function fixShowroomMela() {
+  const wrong = melas.find((m) => isShowroomName(m.name));
+  if (!wrong || showroomAsked || session.role !== "admin") return;
+  showroomAsked = true;
+  if (!(await ask({ title: "Move to Showroom?", text: "A mela named \"" + wrong.name + "\" was created. Move its records to Showroom Exchange and remove this mela?", ok: "Move and remove" }))) return;
+  try {
+    let moved = 0;
+    for (const col of ["exchange", "ledger"])
+      for (const d of (await getDocs(collection(db, col))).docs)
+        if (d.data().melaId === wrong.id) { await updateDoc(doc(db, col, d.id), { melaId: "" }); moved++; }
+    await deleteDoc(doc(db, "melas", wrong.id));
+    logActivity("moved to showroom", "melas", moved + " records");
+    toast(moved + " record(s) moved to Showroom.");
+  } catch (e) { showroomAsked = false; toast("Could not move: " + (e.code || e.message), "error"); }
+}
 
 export let melas = [];
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -31,7 +50,7 @@ function refreshOptions() {
 let stop = null;
 export function watchMelas(changed) {
   stopMelas();
-  stop = onSnapshot(collection(db, "melas"), (s) => { melas = s.docs.map((d) => ({ id: d.id, ...d.data() })); refreshOptions(); changed?.(); }, () => {});
+  stop = onSnapshot(collection(db, "melas"), (s) => { melas = s.docs.map((d) => ({ id: d.id, ...d.data() })); refreshOptions(); changed?.(); fixShowroomMela(); }, () => {});
 }
 export function stopMelas() { stop?.(); stop = null; melas = []; refreshOptions(); form.hidden = true; view.hidden = true; payForm.hidden = true; }
 
@@ -49,6 +68,7 @@ function open(m) {
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const data = { name: name.value.trim(), place: place.value.trim(), start: start.value, end: end.value };
+  if (isShowroomName(data.name)) return toast("Showroom Exchange already exists. Use another mela name.", "error");
   const same = (t) => t.trim().replace(/\s+/g, " ").toLowerCase();
   if (melas.some((m) => m.id !== editing?.id && same(m.name || "") === same(data.name))) return toast("A mela with this name already exists. Change the name.", "error");
   if (!data.name || !data.place || !data.start || !data.end) return setMsg(msg, "Fill every box.", "error");
@@ -105,7 +125,7 @@ function show(row) {
     h("div", { class: "letter" }, h("strong", {}, "Samriddhi And Brothers Auto Pvt. Ltd."), h("h2", {}, row.name + " \u00b7 Account"), h("span", {}, row.place + (row.start ? " \u00b7 " + row.start + " to " + row.end : ""))),
     stats([["Bikes", row.bikes.length], ["Total", money(row.total)], ["Settled", money(row.paid)], ["Baki", money(row.due)]]),
     sections.length ? sections : emptyState("secMela", "No data in this mela", "Upload the mela sheet or add exchanges."));
-  const upload = canWrite("exchange") && row.id ? btn("Upload mela sheet", "btn", () => { view.hidden = true; document.dispatchEvent(new CustomEvent("rms-import", { detail: { kind: "exchange", mela: row.id } })); }) : "";
+  const upload = session.role === "admin" && row.id ? btn("Upload mela sheet", "btn", () => { view.hidden = true; document.dispatchEvent(new CustomEvent("rms-import", { detail: { kind: "exchange", mela: row.id } })); }) : "";
   const print = () => {
     const area = h("div", { id: "printArea" }, paper.cloneNode(true));
     area.querySelectorAll("details").forEach((d) => (d.open = true));

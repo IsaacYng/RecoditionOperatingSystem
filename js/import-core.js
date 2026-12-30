@@ -75,7 +75,7 @@ export function checkRows(typeName, table, existing = {}) {
 
   const open = [...(existing.exchange || []), ...(existing.own || [])].filter((b) => !b.sold);
   const regs = new Set(open.map((b) => key(b.regNo)));
-  const chassis = new Set((existing.exchange || []).map((b) => key(b.chassisNo)).filter(Boolean));
+  const chassis = new Set((existing.own || []).map((b) => key(b.chassisNo)).filter(Boolean));
   const entries = new Set((existing.ledger || []).map(sameEntry));
 
   // in a mela sheet, rows without an old bike are plain sales; "Fake Entry" rows are not real
@@ -101,11 +101,14 @@ export function checkRows(typeName, table, existing = {}) {
       } else if (f.type === "yesno") value = /^(yes|y|true|1|ho|cha|xa)$/i.test(text);
       else if (f.one) {
         value = text ? f.one.find((o) => squash(o) === squash(text)) : "";
-        if (value === undefined) errors.push(f.label + " must be one of " + f.one.join(", "));
+        // a name or another word for the blue book holder is kept as a remark, not refused
+        if (value === undefined && f.key === "blueBookHolder") { value = "Other"; data.blueBookOther = text.slice(0, 150); }
+        else if (value === undefined) errors.push(f.label + " must be one of " + f.one.join(", "));
       } else if (f.upper) value = value.toUpperCase();
       if (f.req && (index[i] < 0 || text === "" && !(raw instanceof Date))) errors.push(f.label + " is empty");
       data[f.key] = value;
     });
+    if (/^\s*showroom(\s+exchange)?\s*$/i.test(data.mela || "")) data.mela = "";
     if (data.mela) {
       const found = (existing.melas || []).find((m) => m.name.trim().toLowerCase() === data.mela.toLowerCase());
       if (found) data.melaId = found.id;
@@ -118,8 +121,8 @@ export function checkRows(typeName, table, existing = {}) {
       duplicate = entries.has(id);
       if (!errors.length) entries.add(id);
     } else if (!data.sold) {
-      duplicate = regs.has(key(data.regNo)) || (!!data.chassisNo && chassis.has(key(data.chassisNo)));
-      if (!errors.length) { regs.add(key(data.regNo)); if (data.chassisNo) chassis.add(key(data.chassisNo)); }
+      duplicate = regs.has(key(data.regNo)) || (typeName === "own" && !!data.chassisNo && chassis.has(key(data.chassisNo)));
+      if (!errors.length) { regs.add(key(data.regNo)); if (typeName === "own" && data.chassisNo) chassis.add(key(data.chassisNo)); }
     }
     if (typeName === "exchange" && data.additional > data.valuation) errors.push("Additional is more than valuation");
     if (typeName === "exchange") data.party = partyKey(data.party);

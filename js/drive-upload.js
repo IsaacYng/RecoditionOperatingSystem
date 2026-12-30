@@ -94,16 +94,16 @@ function toBase64(blob) {
 }
 
 // Progress bar. Apps Script cannot report real upload progress, so the % is estimated from the last upload time.
-function progressBar() {
+function progressBar(kind = "photo") {
   const box = document.createElement("div");
   box.id = "uploading";
   box.setAttribute("role", "status");
-  box.innerHTML = "<div><span></span><progress max='100'></progress></div>";
+  box.innerHTML = "<div><i class='up-icon' aria-hidden='true'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 16V4M7 9l5-5 5 5M4 17v3h16v-3'/></svg></i><strong></strong><b></b><progress max='100'></progress><small>Please keep the app open</small></div>";
   document.body.append(box);
-  const label = box.querySelector("span"), bar = box.querySelector("progress"), start = Date.now();
+  const label = box.querySelector("strong"), percent = box.querySelector("b"), bar = box.querySelector("progress"), start = Date.now();
   let usual = 8000;
   try { usual = Number(localStorage.getItem("rms-upload-ms")) || usual; } catch (e) { /* storage blocked */ }
-  const set = (p, text) => { bar.value = p; label.textContent = (text || "Uploading photo") + " " + p + "%"; };
+  const set = (p, text) => { bar.value = p; label.textContent = text || "Uploading " + kind; percent.textContent = p + "%"; box.classList.toggle("done", p === 100); };
   const draw = () => set(Math.round(5 + 90 * (1 - Math.exp((-1.8 * (Date.now() - start)) / usual))));
   draw();
   const timer = setInterval(draw, 200);
@@ -120,7 +120,7 @@ function progressBar() {
 
 /** Sends the image to Apps Script with a progress bar. Returns { fileId, imageUrl }. */
 export async function uploadToDrive(blob, fileName) {
-  const progress = progressBar();
+  const progress = progressBar(blob.type === "application/pdf" ? "blue book" : "photo");
   try {
     const result = await send(blob, fileName);
     await progress.done();

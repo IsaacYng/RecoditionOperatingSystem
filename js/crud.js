@@ -6,6 +6,7 @@ import { db } from "./firebase.js";
 import { h, btn, setMsg, session, canWrite, table, showPhoto, skeleton, canDelete } from "./ui.js";
 import { processPhoto, uploadToDrive } from "./drive-upload.js";
 import { toast } from "./dialog.js";
+import { addBlueBook } from "./bluebook.js";
 import { makeSteps } from "./steps.js";
 import { createScanner, downloadScan, viewScan } from "./scan.js";
 
@@ -103,11 +104,12 @@ export function createCrud(cfg) {
     try {
       const clean = (v) => String(v || "").replace(/[^a-z0-9]/gi, "").toUpperCase();
       for (const [key, label, cols] of cfg.unique || []) {
-        if (!clean(data[key])) continue;
+        // on an exchange the chassis is the NEW bike: two old bikes may share it
+        if (!clean(data[key]) || (cfg.col === "exchange" && key === "chassisNo")) continue;
         for (const col of cols) {
           const hit = (await getDocs(collection(db, col))).docs.find((d) => d.id !== editingId && !d.data().sold && clean(d.data()[key]) === clean(data[key]))
             || (key === "chassisNo" && (await getDocs(collection(db, col))).docs.find((d) => d.id !== editingId && clean(d.data()[key]) === clean(data[key])));
-          if (hit) return setMsg(msg, "Duplicate: " + label + " " + data[key] + " is already saved in " + (col === "own" ? "Own Stock" : "Exchange") + ".", "error");
+          if (hit && !(await ask({ title: "Possible duplicate", text: label + " " + data[key] + " is already saved in " + (col === "own" ? "Own Stock" : "Exchange") + " (" + (hit.data().customerName || hit.data().sellerName || "no name") + "). Save it anyway?", ok: "Save anyway" }))) { save.disabled = false; return; }
         }
       }
       const file = photoInput && photoInput.files[0];
@@ -153,8 +155,9 @@ export function createCrud(cfg) {
 
   function actions(item) {
     const a = [], url = cfg.photo && item[cfg.photo.url];
-    if (cfg.photo) a.push([cfg.photo.view || "View blue book", () => item.blueBookPdfId ? viewScan(item.blueBookPdfId)
-      : url ? showPhoto(url) : toast("No blue book saved yet. Use Edit, then Scan blue book.", "error")]);
+    if (cfg.photo) a.push(item.blueBookPdfId || url
+      ? [cfg.photo.view || "View blue book", () => (item.blueBookPdfId ? viewScan(item.blueBookPdfId) : showPhoto(url))]
+      : ["Add blue book", () => addBlueBook(cfg.col, item)]);
     if (url && item.blueBookPdfId) a.push(["View blue book photo", () => showPhoto(url)]);
     if (item.blueBookPdfId) a.push(["Download blue book PDF", () => downloadScan(item.blueBookPdfId)]);
     (cfg.actions || []).forEach(([l, fn, when]) => { if (!when || when(item)) a.push([l, () => fn(item)]); });
@@ -162,11 +165,81 @@ export function createCrud(cfg) {
     if (canDelete(cfg.col)) a.push(["Delete", () => remove(item), true]);
     return a;
   }
+  // select several records and delete them together
+  const picked = new Set();
+  let selecting = false, shownNow = [];
+  const pickBtn = btn("\u2713 Select", "pick-btn", () => { selecting = true; render(); });
+  const allBtn = btn("Select all", "", () => {
+    const every = shownNow.every((i) => picked.has(i.id));
+    shownNow.forEach((i) => (every ? picked.delete(i.id) : picked.add(i.id)));
+    render();
+  });
+  const delBtn = btn("Delete", "pick-del", removePicked);
+  const pickCount = h("strong", { role: "status" });
+  const stopPick = () => { selecting = false; picked.clear(); render(); };
+  const pickBar = h("div", { class: "pick-bar", hidden: true }, h("button", { type: "button", class: "pick-x", "aria-label": "Cancel selection", onclick: stopPick }, "\u00d7"), pickCount, allBtn, delBtn);
+  function drawPicks() {
+    pickBtn.hidden = selecting || !canDelete(cfg.col) || !shownNow.length;
+    pickBar.hidden = !selecting;
+    list.classList.toggle("selecting", selecting);
+    pickCount.textContent = picked.size + " selected";
+    delBtn.disabled = !picked.size;
+    allBtn.textContent = shownNow.length && shownNow.every((i) => picked.has(i.id)) ? "Deselect all" : "Select all";
+  }
+  function addBoxes() {
+    list.querySelectorAll("tbody tr").forEach((tr, n) => {
+      const item = shownNow[n], box = h("input", { type: "checkbox", "aria-label": "Select record " + (n + 1) });
+      box.checked = picked.has(item.id);
+      box.addEventListener("change", () => { box.checked ? picked.add(item.id) : picked.delete(item.id); tr.classList.toggle("picked", box.checked); drawPicks(); });
+      tr.classList.toggle("picked", box.checked);
+      tr.firstElementChild.replaceChildren(box);
+      tr.addEventListener("click", (e) => { if (!e.target.closest("button, input, a")) box.click(); });
+    });
+  }
+  async function removePicked() {
+    const chosen = shownNow.filter((i) => picked.has(i.id));
+    if (!chosen.length || !(await ask({ title: "Delete " + chosen.length + " record(s)?", text: "This cannot be undone. Export first if you may need them.", ok: "Delete " + chosen.length, danger: true }))) return;
+    delBtn.disabled = true;
+    const gone = new Set();
+    let problem = "", done = 0;
+    const bar = h("progress", { max: chosen.length, value: 0, "aria-label": "Deleting" });
+    const percent = h("b", { class: "del-percent" }, "0%"), note = h("p", {}, "0 of " + chosen.length + " done");
+    const bin = h("div", { class: "del-icon", "aria-hidden": "true" });
+    bin.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 3h4M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
+    const overlay = h("div", { class: "load-back del-back", role: "status" }, h("div", { class: "load-card del-card" },
+      bin, h("strong", {}, "Deleting records"), percent, bar, note, h("small", {}, "Please keep the app open")));
+    document.body.append(overlay);
+    for (const item of chosen) {
+      try {
+        await (cfg.remove ? cfg.remove(item) : deleteDoc(doc(db, cfg.col, item.id)));
+        gone.add(item.id);
+        if (cfg.photo) {
+          trashPhoto(item[cfg.photo.url]);
+          if (item.blueBookPdfId) trashPhoto("https://lh3.googleusercontent.com/d/" + item.blueBookPdfId);
+        }
+      } catch (err) { problem = err.code || err.message; }
+      bar.value = ++done;
+      note.textContent = done + " of " + chosen.length + " done";
+      percent.textContent = Math.round(done / chosen.length * 100) + "%";
+    }
+    overlay.remove();
+    if (gone.size) logActivity("deleted", cfg.col, gone.size + " records");
+    items = items.filter((i) => !gone.has(i.id));
+    gone.forEach((id) => picked.delete(id));
+    selecting = picked.size > 0;
+    render(); cfg.onChange && cfg.onChange(items);
+    toast(problem ? gone.size + " deleted, " + (chosen.length - gone.size) + " failed: " + problem : gone.size + " deleted.", problem ? "error" : undefined);
+  }
   function render() {
     const term = search.value.trim().toLowerCase();
     const base = cfg.filter ? items.filter(cfg.filter) : items;
     const shown = base.filter((i) => !term || cfg.searchKeys.some((k) => String(i[k] ?? "").toLowerCase().includes(term)));
     list.replaceChildren(table(cfg.cols, shown, actions, cfg.icon || "sec" + cfg.col[0].toUpperCase() + cfg.col.slice(1), term ? "Nothing matches your search." : "No " + cfg.noun + " records yet."));
+    shownNow = shown;
+    const visible = new Set(shown.map((i) => i.id));
+    picked.forEach((id) => visible.has(id) || picked.delete(id));
+    if (selecting) addBoxes();
+    drawPicks();
     count.textContent = base.length ? "Showing " + shown.length + " of " + base.length : "";
   }
   async function remove(item) {
@@ -201,6 +274,6 @@ export function createCrud(cfg) {
 
   const addBtn = btn("+ Add " + cfg.noun, "btn add-btn", () => openForm(null));
   search.addEventListener("input", render);
-  root.append(h("div", { class: "toolbar" }, search, addBtn), form, msg, count, list);
+  root.append(h("div", { class: "toolbar" }, search, addBtn, pickBtn), pickBar, form, msg, count, list);
   return { load, getItems: () => items, reset() { stop?.(); stop = null; items = []; list.replaceChildren(); closeForm(); } };
 }

@@ -1,4 +1,5 @@
 // Home: who owes, what to do today, stock, and incomplete papers.
+import { pendingBlueBooks, reviewBlueBooks } from "./bluebook.js";
 import { account } from "./account.js";
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
@@ -35,7 +36,9 @@ export async function loadDashboard() {
     const noBook = ex.filter((b) => !b.blueBookPdfId && !b.blueBookUrl && !b.blueBookImageUrl).length;
     const noOwner = ex.filter((b) => b.ownership !== "yes").length;
 
+    const books = await pendingBlueBooks().catch(() => []);
     box.replaceChildren(
+      books.length ? h("div", { class: "home-card" }, h("button", { type: "button", class: "home-line due", onclick: () => reviewBlueBooks(books) }, h("span", {}, "Blue book to approve"), h("strong", {}, books.length))) : "",
       h("div", { class: "home-baki" }, h("span", {}, "Total baki from recondition"), h("strong", {}, money(total)),
         ...ledgers.filter((m) => m.baki > 0).map((m) => h("div", {}, h("span", {}, m.name), h("b", {}, money(m.baki)))),
         canSee("secLedger") ? h("button", { type: "button", onclick: go("secLedger") }, "Open ledger") : ""),

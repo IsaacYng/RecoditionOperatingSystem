@@ -95,7 +95,10 @@ export async function loadStorage() {
 }
 
 const nav = document.getElementById("nav-storage"), who = document.getElementById("who");
-new MutationObserver(() => (nav.hidden = !who.textContent.includes("(Admin)"))).observe(who, { childList: true });
+new MutationObserver(() => {
+  nav.hidden = !who.textContent.includes("(Admin)");
+  document.documentElement.classList.toggle("is-admin", !nav.hidden); // shows the import buttons
+}).observe(who, { childList: true });
 
 const PAGES = { exchange: ["exchange-root", "secExchange"], own: ["own-root", ""], ledger: ["ledger-root", "secLedger"] };
 function openImport(kind) {

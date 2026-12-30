@@ -1,7 +1,7 @@
 // Bulk import of old records: paste from Excel or choose a file, check, then save
-import { collection, doc, getDocs, writeBatch, query, where, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { addDoc, collection, doc, getDocs, writeBatch, query, where, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { h, btn, setMsg, money, table, canWrite } from "./ui.js";
+import { h, btn, setMsg, money, table, canWrite, session } from "./ui.js";
 import { ask, toast } from "./dialog.js";
 import { logActivity } from "./log.js";
 import { TYPES, parseTable, checkRows } from "./import-core.js";
@@ -14,6 +14,7 @@ let wantedMela = "";
 let wantedKind = "";
 export const setImportMela = (id) => { wantedMela = id; wantedKind = "exchange"; };
 document.addEventListener("rms-import", (e) => {
+  if (session.role !== "admin") return toast("Only the admin can import data.", "error");
   wantedMela = e.detail.mela; wantedKind = e.detail.kind;
   openPopup();
 });
@@ -84,20 +85,78 @@ async function check() {
     if (rows.length > 2001) return setMsg(msg, "Import up to 2000 rows at a time.", "error");
     const existing = kind.value === "ledger" ? { ledger: await all("ledger") } : { exchange: await all("exchange"), own: await all("own") };
     existing.melas = (await getDocs(collection(db, "melas"))).docs.map((d) => ({ id: d.id, ...d.data() }));
-    const result = checkRows(kind.value, rows, existing);
+    let result = checkRows(kind.value, rows, existing);
+    // mela names written in the sheet that the app does not have
+    const unknown = [...new Set(result.rows.filter((r) => r.data.mela && !r.data.melaId).map((r) => r.data.mela))];
+    const picked = kind.value === "own" ? "" : intoMela.value;
+    if (picked && unknown.length) { // the person chose where these rows go
+      existing.melas.push(...unknown.map((name) => ({ id: picked, name })));
+      result = checkRows(kind.value, rows, existing);
+    }
+    const fix = !picked && unknown.length ? melaFix(unknown, existing.melas, result.rows) : "";
     if (result.missing.length) return setMsg(msg, "Missing columns: " + result.missing.join(", ") + ". Download the format to see the headings.", "error");
     readyKind = kind.value;
     ready = result.rows.filter((r) => !r.errors.length && !r.duplicate);
     const dup = result.rows.filter((r) => !r.errors.length && r.duplicate).length, bad = result.rows.length - ready.length - dup;
     setMsg(msg, result.skipped ? result.skipped + " row(s) without an old bike (or marked Fake Entry) were left out." : "", "loading");
+    const plain = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, "");
+    const match = (a, b) => (plain(a.regNo) && plain(a.regNo) === plain(b.regNo)) || (readyKind === "own" && plain(a.chassisNo) && plain(a.chassisNo) === plain(b.chassisNo));
+    const why = (r) => {
+      if (readyKind === "ledger") return "Already saved: same entry exists";
+      const old = [...existing.exchange, ...existing.own].find((x) => match(r.data, x));
+      if (old) return "Already saved: " + [old.regNo, old.customerName || old.sellerName, existing.melas.find((m) => m.id === old.melaId)?.name || (existing.own.includes(old) ? "Own stock" : "Showroom")].filter(Boolean).join(" \u00b7 ");
+      const first = result.rows.find((x) => x !== r && !x.duplicate && match(r.data, x.data));
+      return first ? "Repeated in the sheet: same as line " + first.line : "Already saved";
+    };
     const shown = TYPES[readyKind].fields.filter((f) => result.rows.some((r) => r.data[f.key] !== "" && r.data[f.key] !== 0 && r.data[f.key] !== false));
     const sorted = [...result.rows].sort((a, b) => (b.errors.length || b.duplicate) - (a.errors.length || a.duplicate)); // problems first
-    preview.replaceChildren(
-      h("div", { class: "report-grid" }, ...[["Ready", ready.length], ["Already saved (skipped)", dup], ["Has mistakes (skipped)", bad]].map(([l, n]) => h("div", { class: "stat" }, h("div", { class: "stat-n" }, n), h("div", { class: "stat-l" }, l)))),
-      ready.length ? btn("Import " + ready.length + " record(s)", "btn pay-btn", save) : "",
-      table([["Line", (r) => r.line], ["Result", (r) => h("span", { class: "badge " + (r.errors.length ? "rejected" : r.duplicate ? "open" : "solved") }, r.errors.length ? r.errors.join("; ") : r.duplicate ? "Already saved" : "Ready")],
+    // possible duplicates are not blocked: the person ticks the ones to save anyway
+    const clean = [...ready], doubles = result.rows.filter((r) => !r.errors.length && r.duplicate);
+    const saveBtn = btn("", "btn pay-btn", save), saveNote = h("p", { class: "imp-note" }, "Nothing is saved yet. Tap the button below to save.");
+    const extra = new Set();
+    const count = () => {
+      ready = [...clean, ...extra];
+      saveBtn.textContent = "Save " + ready.length + " record(s)";
+      saveBtn.hidden = saveNote.hidden = !ready.length;
+    };
+    const boxes = doubles.map((r) => {
+      const box = h("input", { type: "checkbox" });
+      box.addEventListener("change", () => { box.checked ? extra.add(r) : extra.delete(r); count(); });
+      const d = r.data;
+      return [box, h("label", { class: "dup-row" }, box, h("span", {},
+        h("strong", {}, "Line " + r.line + ": " + [d.regNo, d.customerName || d.sellerName, d.modelName, d.valuation || d.amount].filter(Boolean).join(" \u00b7 ")),
+        h("small", {}, why(r))))];
+    });
+    const review = doubles.length ? h("div", { class: "dup-box" },
+      h("p", {}, doubles.length + " possible duplicate(s). Tick the ones to save anyway."), boxes.map((b) => b[1]),
+      btn("Tick all", "", () => boxes.forEach(([b]) => { if (!b.checked) b.click(); }))) : "";
+    count();
+    preview.replaceChildren(fix, review,
+      h("div", { class: "report-grid" }, ...[["Ready", ready.length], ["Possible duplicates", dup], ["Has mistakes (skipped)", bad]].map(([l, n]) => h("div", { class: "stat" }, h("div", { class: "stat-n" }, n), h("div", { class: "stat-l" }, l)))),
+      saveNote, saveBtn,
+      table([["Line", (r) => r.line], ["Result", (r) => h("span", { class: "badge " + (r.errors.length ? "rejected" : r.duplicate ? "open" : "solved") }, r.errors.length ? r.errors.join("; ") : r.duplicate ? "Check above" : "Ready")],
         ...shown.map((f) => [f.label, (r) => (f.type === "yesno" ? (r.data[f.key] ? "Yes" : "No") : r.data[f.key])])], sorted.slice(0, 200), null, "secReports", "No rows."));
   } catch (err) { setMsg(msg, "Could not read: " + (err.code || err.message), "error"); }
+}
+
+function melaFix(unknown, melas, rows) {
+  const choose = h("select", { "aria-label": "Mela for these rows" }, h("option", { value: "" }, "Choose an existing mela"), ...melas.map((m) => h("option", { value: m.id }, m.name)));
+  const use = (id, name) => {
+    if (![...intoMela.options].some((o) => o.value === id)) intoMela.append(h("option", { value: id }, name));
+    intoMela.value = wantedMela = id;
+    head.textContent = TYPES[kind.value].label + " \u00b7 " + name;
+    check();
+  };
+  choose.addEventListener("change", () => choose.value && use(choose.value, choose.selectedOptions[0].textContent));
+  const create = unknown.length === 1 && canWrite("melas") ? btn("Create new mela \"" + unknown[0] + "\"", "", async (e) => {
+    e.target.disabled = true;
+    try {
+      const day = rows.find((r) => r.data.date)?.data.date || new Date().toLocaleDateString("en-CA");
+      const made = await addDoc(collection(db, "melas"), { name: unknown[0], place: "", start: day, end: day, createdAt: serverTimestamp() });
+      use(made.id, unknown[0]);
+    } catch (err) { setMsg(msg, "Could not create the mela: " + (err.code || err.message), "error"); e.target.disabled = false; }
+  }) : "";
+  return h("div", { class: "scan-warn", role: "alert" }, h("p", {}, "The sheet says \"" + unknown.join("\", \"") + "\", but there is no mela with that name. Where should these rows go?"), choose, create);
 }
 
 function record(data, importId) {
@@ -129,11 +188,11 @@ async function save(e) {
       done += part.length;
     }
     logActivity("imported " + done + " record(s)", col, importId);
-    remember({ col, importId, count: done });
+    remember({ col, importId, count: done, mela: intoMela.value });
     clear(); file.value = ""; paste.value = "";
     toast(done + " record(s) imported.");
   } catch (err) {
-    if (done) remember({ col, importId, count: done });
+    if (done) remember({ col, importId, count: done, mela: intoMela.value });
     setMsg(msg, "Stopped after " + done + " record(s): " + (err.code || err.message), "error");
     button.disabled = false;
   }
@@ -144,6 +203,7 @@ function remember(last) { try { localStorage.setItem("rms-last-import", JSON.str
 function drawUndo() {
   let last = null;
   try { last = JSON.parse(localStorage.getItem("rms-last-import")); } catch (e) { /* none */ }
+  if (last && (last.col !== kind.value || (last.mela && intoMela.value && last.mela !== intoMela.value))) last = null;
   undoBox.replaceChildren(last && canWrite("import-undo") ? btn("Undo last import (" + last.count + " record(s))", "btn danger", async () => {
     if (!(await ask({ title: "Undo last import?", text: last.count + " imported record(s) will be deleted.", ok: "Delete them", danger: true }))) return;
     try {
@@ -167,7 +227,7 @@ export function loadImport() {
   kind.replaceChildren(...allowed.map((c) => h("option", { value: c }, TYPES[c].label)));
   if (allowed.includes(keep)) kind.value = keep;
   if (!allowed.length) return root.replaceChildren(h("p", { class: "muted" }, "Your role can view only. Import is not available."));
-  const go = btn("Import Rows", "imp-go", check);
+  const go = btn("Check Rows", "imp-go", check);
   const ready = () => {
     drop.querySelector("strong").textContent = file.files[0]?.name || "Drag your Excel / CSV file here";
     go.disabled = !file.files.length && !paste.value.trim();
@@ -186,8 +246,10 @@ export function loadImport() {
   getDocs(collection(db, "melas")).then((snap) => {
     intoMela.replaceChildren(h("option", { value: "" }, "As written in the sheet / none"), ...snap.docs.map((d) => h("option", { value: d.id }, d.data().name)));
     intoMela.value = wantedMela;
+    drawUndo();
     const mela = snap.docs.find((d) => d.id === wantedMela)?.data().name;
     head.textContent = TYPES[kind.value].label + (kind.value === "own" ? "" : " \u00b7 " + (mela || "Showroom"));
   }).catch(() => {});
 }
-intoMela.addEventListener("change", () => (wantedMela = intoMela.value));
+intoMela.addEventListener("change", () => { wantedMela = intoMela.value; drawUndo(); });
+kind.addEventListener("change", () => drawUndo());

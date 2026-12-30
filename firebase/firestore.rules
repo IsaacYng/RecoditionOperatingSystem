@@ -11,6 +11,25 @@ service cloud.firestore {
     }
     function rmsAny() { return rmsRole() in ["admin", "showroom", "recondition", "viewer", "staff"]; }
 
+    // blue books uploaded by recondition or viewer wait here for approval
+    match /bluebook_requests/{id} {
+      allow read: if rmsAny();
+      allow create: if bbSubmit(id);
+      allow update: if (bbSubmit(id) && resource.data.status == "rejected")
+        || (bbApprover(resource.data.col) && request.resource.data.status == "rejected"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reason"]));
+      allow delete: if bbApprover(resource.data.col);
+    }
+    function bbApprover(col) { return rmsRole() == "admin" || (rmsRole() == "showroom" && col == "exchange"); }
+    function bbSubmit(id) {
+      let d = request.resource.data;
+      let record = get(/databases/$(database)/documents/$(d.col)/$(d.recordId)).data;
+      return rmsRole() in ["recondition", "viewer", "staff"] && d.col in ["exchange", "own"]
+        && id == d.col + "_" + d.recordId && d.by == request.auth.uid && d.status == "pending"
+        && d.keys().hasOnly(["col", "recordId", "label", "fileId", "by", "byEmail", "status", "reason", "createdAt"])
+        && record.get("blueBookPdfId", "") == "" && record.get("blueBookUrl", "") == "" && record.get("blueBookImageUrl", "") == "";
+    }
+
     match /rms_staff/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || rmsAny();
       allow create: if rmsRole() == "admin" && (rmsRoot() || request.resource.data.role != "admin");

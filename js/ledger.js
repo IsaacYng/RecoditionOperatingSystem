@@ -207,6 +207,7 @@ const stmt = h("div", { class: "panel stmt-modal stmt-inline" },
   h("label", {}, "Account of", sParty), h("div", { class: "stmt-dates" }, h("label", {}, "From", fromIn), h("label", {}, "To", toIn)), h("div", { class: "lr-actions" }, btn("Generate", "btn lr-go", generate), h("button", { type: "button", class: "lr-toggle", onclick: () => openEntries() }, "Edit / Confirm")),
   out, acts);
 const root = document.getElementById("ledger-root");
+out.before(acts); // export buttons sit above the table
 const showReport = () => {
   options(sParty); generate(); labelEntries();
   sParty.closest("label").hidden = sParty.options.length < 2; // nothing to choose

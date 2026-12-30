@@ -32,7 +32,9 @@ function doPost(e) {
       while (files.hasNext()) { folder += files.next().getSize(); count++; }
       return jsonResponse({ success: true, used: DriveApp.getStorageUsed(), limit: DriveApp.getStorageLimit(), files: count, folder: folder });
     }
-    if (!canUpload(data.idToken)) throw new Error("Unauthorized: your role cannot upload.");
+    // anyone signed in as staff may send a blue book PDF for approval, nothing else
+    const blueBook = !data.action && data.mimeType === "application/pdf" && String(data.fileName || "").indexOf("Blue book - ") === 0;
+    if (!blueBook && !canUpload(data.idToken)) throw new Error("Unauthorized: your role cannot upload.");
     if (data.action === "trash") return trashFile(String(data.fileId || ""));
     if (!EXTENSIONS[data.mimeType]) throw new Error("This file type is not allowed.");
     if (!data.base64 || typeof data.base64 !== "string") throw new Error("Missing file data.");
