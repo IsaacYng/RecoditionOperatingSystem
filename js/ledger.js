@@ -8,7 +8,7 @@ import { createCrud } from "./crud.js";
 import { emptyState, payMethod, h, btn, money, table, canWrite, skeleton, session } from "./ui.js";
 import { db } from "./firebase.js";
 import { collection, doc, getDocs, writeBatch, addDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-import { renderReport, exportPdf } from "./statement.js";
+import { renderReport, exportPdf, paidBy } from "./statement.js";
 import { BUSINESS_NAME } from "./config.js";
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -64,6 +64,7 @@ const crud = createCrud({
     { name: "date", label: "Date", type: "date", required: true },
     { name: "type", label: "Type", type: "select", options: [["debit", "Recondition has to pay showroom"], ["credit", "Recondition paid showroom"]] },
     { name: "amount", label: "Amount (Rs.)", type: "number", min: 0, step: "any", required: true },
+    { name: "method", label: "Paid by", type: "select", options: ["Cash", "Bank", "Cheque", "QR Transfer", "IPS Deposit", "Online", "Others"], showIf: (v) => v.type === "credit" },
     { name: "note", label: "Note", type: "textarea" }
   ],
   searchKeys: ["note", "date"],
@@ -126,9 +127,9 @@ function downloadCsv() {
   if (!last) return;
   const s = last, q = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
   const rows = [["Statement of account"], [BUSINESS_NAME], ["Party", s.party], ["Period", (s.from || "start") + " to " + (s.to || "today")], [],
-    ["Date", "Details", "Debit", "Credit", "Balance (Dr +, Cr -)"], [s.from || "", "Opening balance", "", "", s.opening],
-    ...s.lines.map(({ e, bal }) => [e.date, e.note || "", e.type === "debit" ? e.amount : "", e.type === "credit" ? e.amount : "", bal]),
-    ["", "Totals", s.dr, s.cr, s.closing]];
+    ["Date", "Details", "Paid by", "Debit", "Credit", "Balance (Dr +, Cr -)"], [s.from || "", "Opening balance", "", "", "", s.opening],
+    ...s.lines.map(({ e, bal }) => [e.date, e.note || "", paidBy(e), e.type === "debit" ? e.amount : "", e.type === "credit" ? e.amount : "", bal]),
+    ["", "Totals", "", s.dr, s.cr, s.closing]];
   const blob = new Blob(["\ufeff" + rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = h("a", { href: URL.createObjectURL(blob), download: "statement-" + s.party.replace(/[^a-z0-9]+/gi, "_") + ".csv" });
   document.body.append(a); a.click(); a.remove();
@@ -240,6 +241,7 @@ function labelEntries() {
 }
 // the report opens on the last three months
 function lastThreeMonths() {
+  if (scope) { fromIn.value = toIn.value = ""; return; } // a mela ledger shows everything
   const d = new Date(), day = (x) => x.toLocaleDateString("en-CA");
   toIn.value = day(d);
   d.setMonth(d.getMonth() - 3);

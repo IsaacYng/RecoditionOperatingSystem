@@ -15,16 +15,20 @@ service cloud.firestore {
     match /bluebook_requests/{id} {
       allow read: if rmsAny();
       allow create: if bbSubmit(id);
-      allow update: if (bbSubmit(id) && resource.data.status == "rejected")
-        || (bbApprover(resource.data.col) && request.resource.data.status == "rejected"
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reason"]));
+      allow update: if (bbSubmit(id) && resource.data.status != "pending")
+        || (bbApprover(resource.data.col) && request.resource.data.status in ["approved", "rejected"]
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "reason", "updatedAt"]));
       allow delete: if bbApprover(resource.data.col);
+      // the uploader may leave a rejected upload as it is
+      allow update: if rmsAny() && resource.data.by == request.auth.uid && resource.data.status == "rejected"
+        && request.resource.data.status == "dismissed"
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]);
     }
     function bbApprover(col) { return rmsRole() == "admin" || (rmsRole() == "showroom" && col == "exchange"); }
     function bbSubmit(id) {
       let d = request.resource.data;
       let record = get(/databases/$(database)/documents/$(d.col)/$(d.recordId)).data;
-      return rmsRole() in ["recondition", "viewer", "staff"] && d.col in ["exchange", "own"]
+      return (rmsRole() in ["recondition", "viewer", "staff"] || (rmsRole() == "showroom" && d.col == "own")) && d.col in ["exchange", "own"]
         && id == d.col + "_" + d.recordId && d.by == request.auth.uid && d.status == "pending"
         && d.keys().hasOnly(["col", "recordId", "label", "fileId", "by", "byEmail", "status", "reason", "createdAt"])
         && record.get("blueBookPdfId", "") == "" && record.get("blueBookUrl", "") == "" && record.get("blueBookImageUrl", "") == "";

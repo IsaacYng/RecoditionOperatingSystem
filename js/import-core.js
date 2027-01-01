@@ -102,7 +102,8 @@ export function checkRows(typeName, table, existing = {}) {
       else if (f.one) {
         value = text ? f.one.find((o) => squash(o) === squash(text)) : "";
         // a name or another word for the blue book holder is kept as a remark, not refused
-        if (value === undefined && f.key === "blueBookHolder") { value = "Other"; data.blueBookOther = text.slice(0, 150); }
+        if (value === undefined && f.key === "method") { value = "Others"; data.paidText = text.slice(0, 60); }
+        else if (value === undefined && f.key === "blueBookHolder") { value = "Other"; data.blueBookOther = text.slice(0, 150); }
         else if (value === undefined) errors.push(f.label + " must be one of " + f.one.join(", "));
       } else if (f.upper) value = value.toUpperCase();
       if (f.req && (index[i] < 0 || text === "" && !(raw instanceof Date))) errors.push(f.label + " is empty");

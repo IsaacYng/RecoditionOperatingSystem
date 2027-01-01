@@ -4,18 +4,20 @@ import { buildPdf } from "./scan.js";
 
 const num = (n) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const bal = (n) => num(Math.abs(n)) + (n > 0 ? " Dr" : n < 0 ? " Cr" : "");
-const HEAD = ["Value Date", "Transaction Description", "Type", "Debit", "Credit", "Balance"];
+// how a payment was made; older entries carry it only inside the note
+export const paidBy = (e) => (e.type !== "credit" ? "" : e.method || /^Payment received \(([^):]+)/.exec(e.note || "")?.[1] || "");
+const HEAD = ["Value Date", "Transaction Description", "Paid by", "Type", "Debit", "Credit", "Balance"];
 
 const rowsOf = (s) => [
-  [s.from || "-", "Opening Balance", "", "0.00", "0.00", bal(s.opening)],
-  ...s.lines.map(({ e, bal: b }) => [e.date, e.note || (e.type === "debit" ? "To pay" : "Payment"), e.type === "debit" ? "DR" : "CR",
+  [s.from || "-", "Opening Balance", "", "", "0.00", "0.00", bal(s.opening)],
+  ...s.lines.map(({ e, bal: b }) => [e.date, e.note || (e.type === "debit" ? "To pay" : "Payment"), paidBy(e), e.type === "debit" ? "DR" : "CR",
     num(e.type === "debit" ? e.amount : 0), num(e.type === "credit" ? e.amount : 0), bal(b)])
 ];
-const totals = (s) => ["Total", "", "", num(s.dr), num(s.cr), bal(s.closing)];
+const totals = (s) => ["Total", "", "", "", num(s.dr), num(s.cr), bal(s.closing)];
 
 /** fills `out` with the report; s is the statement computed by the ledger page */
 export function renderReport(out, s, meta) {
-  const tr = (cells, tag = "td", cls = "") => h("tr", { class: cls }, cells.map((c, i) => h(tag, { class: i > 2 ? "num" : "" }, c)));
+  const tr = (cells, tag = "td", cls = "") => h("tr", { class: cls }, cells.map((c, i) => h(tag, { class: i > 3 ? "num" : "" }, c)));
   const body = rowsOf(s).map((r) => tr(r));
   const search = h("input", { type: "search", placeholder: "Search", "aria-label": "Search the report" });
   search.addEventListener("input", () => {
@@ -32,15 +34,15 @@ export function renderReport(out, s, meta) {
 }
 
 export function exportPdf(s, meta) {
-  const W = 1240, H = 1754, X = [50, 215, 625, 700, 860, 1020, 1190];
+  const W = 1240, H = 1754, X = [50, 200, 540, 690, 750, 890, 1030, 1190];
   const pages = [];
   let c, x, y;
   const text = (t, col, bold) => {
     x.font = (bold ? "bold " : "") + "20px sans-serif";
-    x.textAlign = col > 2 ? "right" : "left";
-    x.fillText(t, col > 2 ? X[col + 1] - 8 : X[col] + 4, y);
+    x.textAlign = col > 3 ? "right" : "left";
+    x.fillText(t, col > 3 ? X[col + 1] - 8 : X[col] + 4, y);
   };
-  const line = () => { x.fillRect(X[0], y + 12, X[6] - X[0], 1); y += 40; };
+  const line = () => { x.fillRect(X[0], y + 12, X[7] - X[0], 1); y += 40; };
   const finish = () => {
     const data = c.toDataURL("image/jpeg", 0.85);
     pages.push({ bytes: Uint8Array.from(atob(data.split(",")[1]), (ch) => ch.charCodeAt(0)), w: W, h: H });

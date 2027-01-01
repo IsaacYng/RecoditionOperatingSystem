@@ -1,7 +1,8 @@
 // Camera scan of a blue book: pages -> one PDF (built here, no library).
-import { h, btn } from "./ui.js";
+import { progressCard, h, btn } from "./ui.js";
 import { fetchPhoto } from "./photo.js";
 import { openViewer } from "./viewer.js";
+import { fromHeic } from "./drive-upload.js";
 import { editPage } from "./edit.js";
 import { autoCrop, findCorners } from "./crop.js";
 import { toast } from "./dialog.js";
@@ -32,6 +33,16 @@ export function buildPdf(pages) {
 }
 
 async function toPage(file, crop = true) {
+  if (!file.size) throw new Error("the file is empty. Download the photo to the phone first");
+  try { return await readPage(file, crop); }
+  catch (e) {
+    // the browser cannot show it (HEIC and similar): convert to JPEG, then try again
+    let jpeg;
+    try { jpeg = await fromHeic(file); } catch { throw e; }
+    return readPage(jpeg, crop);
+  }
+}
+async function readPage(file, crop) {
   const img = new Image();
   await new Promise((ok, fail) => {
     const timer = setTimeout(() => fail(new Error("the photo took too long to open")), 15000);
@@ -44,10 +55,13 @@ async function toPage(file, crop = true) {
   c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
   URL.revokeObjectURL(img.src);
+  await stage?.(0.4);
   let cropped = false;
   if (crop) try { const out = autoCrop(c); cropped = out !== c; c = out; } catch (e) { console.warn("Auto crop failed", e); }
+  await stage?.(0.7);
   const data = c.toDataURL("image/jpeg", 0.75); // toBlob can stall in some web views
   const bytes = Uint8Array.from(atob(data.split(",")[1]), (x) => x.charCodeAt(0));
+  await stage?.(0.9);
   return { bytes, w: c.width, h: c.height, url: data, cropped };
 }
 
@@ -66,14 +80,14 @@ export const svg = (d) => {
 
 // Live camera (phone camera or webcam). Calls onShot(blob, crop); onShot returns the page thumbnail.
 async function liveCamera(onShot, fallback) {
-  let stream, track, box, facing = "environment", torch = false, crop = true, taken = 0;
+  let stream, track, box, facing = "environment", torch = false, crop = false, taken = 0;
   const video = h("video", { playsinline: true, autoplay: true });
   video.muted = true;
   const round = (text, label, cls, fn) => h("button", { type: "button", class: cls, "aria-label": label, onclick: fn }, text);
   const zooms = h("div", { class: "cam-zoom" }), count = h("span", { class: "cam-count", role: "status" }, "Keep the paper inside the frame");
   const flash = round(svg("M13 2 4 14h7l-1 8 9-12h-7z"), "Flash", "cam-ico", () => { torch = !torch; flash.classList.toggle("on", torch); track.applyConstraints({ advanced: [{ torch }] }).catch(() => {}); });
-  const auto = round("AUTO", "Auto crop", "cam-mode on", () => setMode(true));
-  const manual = round("MANUAL", "No auto crop", "cam-mode", () => setMode(false));
+  const auto = round("AUTO", "Auto crop", "cam-mode", () => setMode(true));
+  const manual = round("MANUAL", "No auto crop", "cam-mode on", () => setMode(false));
   const setMode = (on) => { crop = on; auto.classList.toggle("on", on); manual.classList.toggle("on", !on); };
   const done = round("Done", "Finish", "cam-done", () => close());
   const last = round("", "Done", "cam-last", () => close());
@@ -169,12 +183,25 @@ async function pdfToImages(file, room) {
   return out;
 }
 
+// real checkpoints inside one photo: opened 0.4, resized 0.7, compressed 0.9
+let stage = null;
+function preparing(title = "Preparing photo") {
+  const card = progressCard(title, "Converting and compressing");
+  let at = 0, of = 1;
+  stage = (part) => card.set(at + part, of);
+  return {
+    step: (n, total) => { if (!total) return new Promise((r) => setTimeout(r, 60)); at = n - 1; of = total; return card.set(at + 0.1, of); },
+    finish: () => card.set(of, of),
+    close: () => { stage = null; card.close(); }
+  };
+}
+
 export function createScanner() {
   let pages = [];
   // dirty: the person changed the photos; busy: still loading or reading them
   let dirty = false, busy = 0, failed = false, round = 0;
   const MAX = 5;
-  const input = h("input", { type: "file", accept: "image/*", multiple: !/; wv\)/.test(navigator.userAgent), hidden: true }); // many in-app web views lose a multiple selection
+  const input = h("input", { type: "file", accept: "image/*,.heic,.heif", multiple: !/; wv\)/.test(navigator.userAgent), hidden: true }); // many in-app web views lose a multiple selection
   const pdfInput = h("input", { type: "file", accept: "application/pdf", hidden: true });
   const tile = (label, icon, fn) => { const b = h("button", { type: "button", class: "scan-tile", onclick: fn }, svg(icon), h("span", {}, label)); return b; };
   const thumbs = h("div", { class: "scan-pages" });
@@ -211,14 +238,26 @@ export function createScanner() {
     if (pages.length >= MAX) return toast("Only " + MAX + " pages are allowed. Remove one first.", "error");
     busy++;
     toast("Reading the PDF...");
-    try { for (const blob of await pdfToImages(f, MAX - pages.length)) await add(blob, false); }
-    catch (e) { toast("Could not read the PDF: " + e.message, "error"); }
-    finally { busy--; }
+    const wait = preparing("Reading the PDF");
+    try {
+      await wait.step();
+      const found = await pdfToImages(f, MAX - pages.length);
+      for (let i = 0; i < found.length; i++) { await wait.step(i + 1, found.length); await add(found[i], false); }
+      await wait.finish();
+    } catch (e) { toast("Could not read the PDF: " + e.message, "error"); }
+    finally { wait.close(); busy--; }
   });
   input.addEventListener("change", async () => {
     const files = [...input.files];
     let added = 0;
-    for (const f of files) if (!(await add(f))?.error) added++;
+    const wait = preparing();
+    try {
+      for (let i = 0; i < files.length; i++) {
+        await wait.step(i + 1, files.length);
+        if (!(await add(files[i], false))?.error) added++;
+      }
+      await wait.finish();
+    } finally { wait.close(); }
     if (files.length > 1) toast(added + " of " + files.length + " photos added.", added < files.length ? "error" : undefined);
     input.value = "";
   });

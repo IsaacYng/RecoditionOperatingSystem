@@ -6,6 +6,7 @@ import { db } from "./firebase.js";
 import { h, btn, setMsg, session, canWrite, table, showPhoto, skeleton, canDelete } from "./ui.js";
 import { processPhoto, uploadToDrive } from "./drive-upload.js";
 import { toast } from "./dialog.js";
+import { pendingBook } from "./notify.js";
 import { addBlueBook } from "./bluebook.js";
 import { makeSteps } from "./steps.js";
 import { createScanner, downloadScan, viewScan } from "./scan.js";
@@ -157,6 +158,7 @@ export function createCrud(cfg) {
     const a = [], url = cfg.photo && item[cfg.photo.url];
     if (cfg.photo) a.push(item.blueBookPdfId || url
       ? [cfg.photo.view || "View blue book", () => (item.blueBookPdfId ? viewScan(item.blueBookPdfId) : showPhoto(url))]
+      : pendingBook(cfg.col, item.id) ? ["Blue book: pending approval", () => toast("Waiting for admin or showroom approval.")]
       : ["Add blue book", () => addBlueBook(cfg.col, item)]);
     if (url && item.blueBookPdfId) a.push(["View blue book photo", () => showPhoto(url)]);
     if (item.blueBookPdfId) a.push(["Download blue book PDF", () => downloadScan(item.blueBookPdfId)]);
@@ -230,9 +232,20 @@ export function createCrud(cfg) {
     render(); cfg.onChange && cfg.onChange(items);
     toast(problem ? gone.size + " deleted, " + (chosen.length - gone.size) + " failed: " + problem : gone.size + " deleted.", problem ? "error" : undefined);
   }
+  document.addEventListener("rms-books", () => cfg.photo && items.length && render());
+  // "only these" view opened from the Home page
+  const FILTERS = { book: ["No blue book", (i) => !i.blueBookPdfId && !i.blueBookUrl && !i.blueBookImageUrl], owner: ["Ownership not transferred", (i) => i.ownership !== "yes"] };
+  let only = null;
+  const chip = h("button", { type: "button", class: "only-chip", hidden: true, onclick: () => { only = null; render(); } });
+  if (cfg.col === "exchange") {
+    document.addEventListener("rms-filter", (e) => { only = e.detail; render(); });
+    document.querySelector("#drawer [data-sec=secExchange]")?.addEventListener("click", () => { only = null; }, true);
+  }
   function render() {
+    chip.hidden = !only;
+    if (only) chip.textContent = "All exchange: " + FILTERS[only][0] + "  \u00d7";
     const term = search.value.trim().toLowerCase();
-    const base = cfg.filter ? items.filter(cfg.filter) : items;
+    const base = only ? items.filter(FILTERS[only][1]) : cfg.filter ? items.filter(cfg.filter) : items;
     const shown = base.filter((i) => !term || cfg.searchKeys.some((k) => String(i[k] ?? "").toLowerCase().includes(term)));
     list.replaceChildren(table(cfg.cols, shown, actions, cfg.icon || "sec" + cfg.col[0].toUpperCase() + cfg.col.slice(1), term ? "Nothing matches your search." : "No " + cfg.noun + " records yet."));
     shownNow = shown;
@@ -240,6 +253,9 @@ export function createCrud(cfg) {
     picked.forEach((id) => visible.has(id) || picked.delete(id));
     if (selecting) addBoxes();
     drawPicks();
+    if (cfg.photo) list.querySelectorAll("tbody tr").forEach((tr, n) => {
+      if (shown[n] && pendingBook(cfg.col, shown[n].id)) tr.querySelector("td.td-act")?.prepend(h("span", { class: "badge open bb-pending" }, "Blue book: pending approval"));
+    });
     count.textContent = base.length ? "Showing " + shown.length + " of " + base.length : "";
   }
   async function remove(item) {
@@ -274,6 +290,6 @@ export function createCrud(cfg) {
 
   const addBtn = btn("+ Add " + cfg.noun, "btn add-btn", () => openForm(null));
   search.addEventListener("input", render);
-  root.append(h("div", { class: "toolbar" }, search, addBtn, pickBtn), pickBar, form, msg, count, list);
+  root.append(h("div", { class: "toolbar" }, search, addBtn, pickBtn), pickBar, chip, form, msg, count, list);
   return { load, getItems: () => items, reset() { stop?.(); stop = null; items = []; list.replaceChildren(); closeForm(); } };
 }

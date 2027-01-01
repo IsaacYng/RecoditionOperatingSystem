@@ -1,7 +1,7 @@
 // Bulk import of old records: paste from Excel or choose a file, check, then save
 import { addDoc, collection, doc, getDocs, writeBatch, query, where, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase.js";
-import { h, btn, setMsg, money, table, canWrite, session } from "./ui.js";
+import { h, btn, setMsg, money, table, progressCard, canWrite, session } from "./ui.js";
 import { ask, toast } from "./dialog.js";
 import { logActivity } from "./log.js";
 import { TYPES, parseTable, checkRows } from "./import-core.js";
@@ -166,6 +166,7 @@ function record(data, importId) {
   const base = { ...d, createdAt, importId };
   if (readyKind === "ledger") {
     const credit = d.type === "credit", method = d.method || "Cash";
+    if (base.paidText) { base.note = [base.note, "Paid by: " + base.paidText].filter(Boolean).join(" - "); d.note = base.note; delete base.paidText; }
     return { ...base, date, party: "Malik Recondition", method, confirm: credit ? "pending" : "", note: d.note || (credit ? "Payment received (" + method + ")" : "Old baki"),
       ...(credit && method === "Cheque" ? { cheque: "pending" } : {}) };
   }
@@ -179,19 +180,24 @@ async function save(e) {
   button.disabled = true;
   const col = TYPES[readyKind].col, importId = "imp-" + Date.now();
   let done = 0;
+  let card = null;
   try {
-    for (let i = 0; i < ready.length; i += 400) {
-      const batch = writeBatch(db), part = ready.slice(i, i + 400);
+    card = progressCard("Saving records", "Please keep the app open");
+    await card.set(0, ready.length);
+    for (let i = 0; i < ready.length; i += 10) {
+      const batch = writeBatch(db), part = ready.slice(i, i + 10);
       part.forEach((r) => batch.set(doc(collection(db, col)), record(r.data, importId)));
-      setMsg(msg, "Saving " + (i + part.length) + " of " + ready.length + "...", "loading");
       await batch.commit();
       done += part.length;
+      await card.set(done, ready.length);
     }
+    card.close();
     logActivity("imported " + done + " record(s)", col, importId);
     remember({ col, importId, count: done, mela: intoMela.value });
     clear(); file.value = ""; paste.value = "";
     toast(done + " record(s) imported.");
   } catch (err) {
+    card?.close();
     if (done) remember({ col, importId, count: done, mela: intoMela.value });
     setMsg(msg, "Stopped after " + done + " record(s): " + (err.code || err.message), "error");
     button.disabled = false;

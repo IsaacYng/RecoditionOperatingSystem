@@ -241,3 +241,16 @@ html:not(.is-admin) .cf-in{display:none!important}
 #uploading.done .up-icon{background:#1b8a5a20;color:#1b8a5a}#uploading.done b{color:#1b8a5a}
 body:has(#uploading) .status.loading{display:none}
 .bb-save{width:100%;min-height:48px;margin-top:12px}.bb-acts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding-bottom:8px}.bb-acts button{min-height:42px}.ent-list .home-card{margin-bottom:10px}
+
+/* notifications and pending marks */
+.top-tools button{position:relative}.bell-count{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#d93025;color:#fff;font:800 .68rem/18px sans-serif}
+#app .sec .note-row{display:flex;flex-direction:column;gap:3px;width:100%;margin:0 0 8px;padding:12px;text-align:left;border:1px solid #8884;background:transparent;color:inherit}
+#app .sec .note-row.new{border-color:#c2600a;background:#ffa11414}.note-row span{font-size:.85rem}.note-row small{opacity:.6}
+.td-act .bb-pending{flex-basis:100%;margin-bottom:6px;width:max-content}.sec .xl td.td-act{flex-wrap:wrap}
+.note-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.note-acts button,.note-on{min-height:42px}.note-on{width:100%;margin-bottom:10px}#app .sec .only-chip{width:100%;min-height:42px;margin:6px 0;border:1.5px solid #c2600a;background:#ffa11418;font-weight:700}#app .sec .only-chip[hidden]{display:none}
+.prep-bar{width:100%;height:10px;border-radius:99px;background:#0f6b731f;overflow:hidden;position:relative}
+.prep-bar::after{content:"";position:absolute;inset:0 auto 0 0;width:40%;border-radius:99px;background:#0f6b73;animation:prep-slide 1s ease-in-out infinite alternate;will-change:transform}
+@keyframes prep-slide{from{transform:translateX(0)}to{transform:translateX(150%)}}
+/* saving and preparing use the app colour; red is kept for delete */
+.work .del-percent{color:#0f6b73}.work .del-card progress,.work .del-card progress::-webkit-progress-bar{background:#0f6b731f}
+.work .del-card progress::-webkit-progress-value{background:#0f6b73}.work .del-card progress::-moz-progress-bar{background:#0f6b73}

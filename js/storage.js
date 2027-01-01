@@ -1,9 +1,9 @@
 // Storage page (admin only): usage, export, limits. Also opening import and export from the add form.
 import { db, auth } from "./firebase.js";
-import { collection, doc, getDoc, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { collection, doc, getDoc, getDocs, setDoc, Timestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { APPS_SCRIPT_URL } from "./config.js";
 import { h, btn, session, canWrite, skeleton } from "./ui.js";
-import { toast } from "./dialog.js";
+import { toast, ask } from "./dialog.js";
 
 const COLS = { exchange: "Exchange", ledger: "Ledger", melas: "Mela", own: "Own stock", items: "Items", issues: "Complaints", activity: "Activity log", rms_staff: "Team", settings: "Settings" };
 const MB = 1024 ** 2, GB = 1024 ** 3, FREE_DB = GB, PRICE = 0.15; // USD per GiB-month, approximate, varies by region
@@ -37,6 +37,34 @@ async function drive() {
   const out = await res.json();
   if (!out.success) throw new Error(out.error);
   return out;
+}
+
+// Restore from an "Export all" file: only records that are missing are added, nothing is overwritten.
+function restoreButton() {
+  const input = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+  const stamp = (k, v) => (/At$/.test(k) && typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) ? Timestamp.fromDate(new Date(v)) : v);
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text()), todo = [];
+      for (const c of ["melas", "exchange", "own", "ledger", "items", "issues"]) {
+        const have = new Set((await getDocs(collection(db, c))).docs.map((d) => d.id));
+        for (const r of data[c] || []) if (r.id && !have.has(r.id)) todo.push([c, r]);
+      }
+      if (!todo.length) return toast("Nothing is missing. No records to restore.");
+      if (!(await ask({ title: "Restore " + todo.length + " record(s)?", text: "Only missing records are added.", ok: "Restore" }))) return;
+      let done = 0, failed = 0;
+      for (const [c, { id, ...fields }] of todo) {
+        for (const k of Object.keys(fields)) fields[k] = stamp(k, fields[k]);
+        try { await setDoc(doc(db, c, id), fields); done++; } catch { failed++; }
+      }
+      toast(done + " restored" + (failed ? ", " + failed + " not allowed" : "") + ".", failed ? "error" : undefined);
+      loadStorage();
+    } catch (e) { toast("Could not restore: " + (e.code || e.message), "error"); }
+  });
+  return h("span", {}, btn("Restore backup", "", () => input.click()), input);
 }
 
 export async function loadStorage() {
@@ -77,7 +105,7 @@ export async function loadStorage() {
     const exportAll = () => save("rms-backup.json", JSON.stringify(data, (k, v) => v?.seconds !== undefined && v?.nanoseconds !== undefined ? new Date(v.seconds * 1000).toISOString() : v), "application/json");
     root.replaceChildren(
       h("div", { class: "st-grid" }, meter("Firebase database (estimate)", total, FREE_DB), driveBox),
-      h("div", { class: "st-title" }, h("h3", {}, "Data by type"), btn("Export all (JSON)", "btn", exportAll)), list,
+      h("div", { class: "st-title" }, h("h3", {}, "Data by type"), btn("Export all (JSON)", "btn", exportAll), restoreButton()), list,
       h("div", { class: "st-card" }, h("h3", {}, "Pay as you go"), h("label", {}, "Expected database size in GB", what), cost),
       h("p", { class: "muted" }, "Daily free quota: 50,000 reads, 20,000 writes, 20,000 deletes. Exact usage is shown in Firebase Console > Usage."));
     drive().then((d) => {

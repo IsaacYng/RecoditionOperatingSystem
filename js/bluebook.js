@@ -1,7 +1,7 @@
 // "Add blue book" from a record. Recondition and viewer uploads wait for approval.
-import { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db, auth } from "./firebase.js";
-import { h, btn, setMsg, session, canWrite } from "./ui.js";
+import { h, btn, setMsg, session } from "./ui.js";
 import { ask, toast } from "./dialog.js";
 import { createScanner, viewScan } from "./scan.js";
 import { uploadToDrive } from "./drive-upload.js";
@@ -20,7 +20,7 @@ const popup = (title, ...kids) => {
 };
 
 export async function addBlueBook(col, item) {
-  const direct = canWrite(col);
+  const direct = canApprove(col);
   let old = null;
   if (!direct) {
     try { old = (await getDoc(request(col, item.id))).data(); } catch { /* none yet */ }
@@ -42,7 +42,10 @@ export async function addBlueBook(col, item) {
       box.remove();
       toast(direct ? "Blue book saved." : "Sent. It will show after approval.");
       document.dispatchEvent(new CustomEvent("rms-reload"));
-    } catch (e) { setMsg(note, "Not saved: " + (e.code || e.message), "error"); save.disabled = false; }
+    } catch (e) {
+      const why = e.code === "permission-denied" ? "Permission denied. The new Firebase rules are not published yet." : e.code || e.message;
+      setMsg(note, "Not saved: " + why, "error"); toast("Not saved: " + why, "error"); save.disabled = false;
+    }
   });
   const box = popup("Add blue book", h("p", { class: "muted" }, label),
     old?.status === "rejected" ? h("div", { class: "status error" }, "Last upload was rejected: " + old.reason) : "",
@@ -50,7 +53,7 @@ export async function addBlueBook(col, item) {
 }
 
 export async function pendingBlueBooks() {
-  if (!canApprove("exchange")) return [];
+  if (!canApprove("exchange")) return null; // not an approver
   const snap = await getDocs(collection(db, "bluebook_requests"));
   return snap.docs.map((d) => d.data()).filter((r) => r.status === "pending" && canApprove(r.col));
 }
@@ -66,19 +69,19 @@ export function reviewBlueBooks(list) {
     row.append(h("div", { class: "bb-acts" }, btn("View", "", () => viewScan(r.fileId)),
       btn("Approve", "btn", () => finish(async () => {
         await updateDoc(doc(db, r.col, r.recordId), { blueBookPdfId: r.fileId });
-        await deleteDoc(request(r.col, r.recordId));
+        await updateDoc(request(r.col, r.recordId), { status: "approved", updatedAt: serverTimestamp() });
         logActivity("approved blue book", r.col, r.label);
       }, "Blue book approved.")),
       btn("Reject", "", async () => {
         const reason = await ask({ title: "Reject blue book", text: "Why is it rejected?", ok: "Reject", input: true });
         if (!reason?.trim()) return;
         finish(async () => {
-          await updateDoc(request(r.col, r.recordId), { status: "rejected", reason: reason.trim() });
+          await updateDoc(request(r.col, r.recordId), { status: "rejected", reason: reason.trim(), updatedAt: serverTimestamp() });
           trashPhoto(drive(r.fileId));
           logActivity("rejected blue book", r.col, r.label);
         }, "Blue book rejected.");
       })));
     return row;
   });
-  popup("Blue books to approve", ...rows);
+  popup("Blue books to approve", ...(rows.length ? rows : [h("p", { class: "muted" }, "Nothing is waiting for approval.")]));
 }

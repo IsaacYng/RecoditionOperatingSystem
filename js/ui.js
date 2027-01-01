@@ -112,3 +112,21 @@ export function payMethod() {
   select.addEventListener("change", () => { sync(); if (!label.hidden) other.focus(); });
   return { select, label, sync, text: () => (select.value === "Others" ? "Others: " + other.value.trim() : select.value) };
 }
+
+// Progress card with a percentage, how many are done and how many are left.
+export function progressCard(title, note) {
+  const percent = h("b", { class: "del-percent" }, "0%"), bar = h("progress", { max: 100, value: 0, "aria-label": title });
+  const left = h("p", {}, "Please wait...");
+  const box = h("div", { class: "load-back del-back work", role: "status" }, h("div", { class: "load-card del-card" }, h("strong", {}, title), percent, bar, left, h("small", {}, note)));
+  document.body.append(box);
+  return {
+    // done may be a fraction (2.5 = third item half way); waits so the screen can draw
+    set: (done, total) => {
+      const p = Math.round((done / total) * 100), whole = Math.floor(done);
+      bar.value = p; percent.textContent = p + "%";
+      left.textContent = whole + " done \u00b7 " + (total - whole) + " left";
+      return new Promise((r) => setTimeout(r, 60));
+    },
+    close: () => box.remove()
+  };
+}

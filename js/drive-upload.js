@@ -25,7 +25,7 @@ const HEIC = "https://cdn.jsdelivr.net/npm/heic-to@1.1.14/dist/iife/heic-to.js";
 const isHeic = (f) => /\.(heic|heif)$/i.test(f.name || "") || /hei[cf]/i.test(f.type);
 
 // iPhone / Samsung HEIC photos are turned into JPEG first (the converter is downloaded only when needed)
-async function fromHeic(file) {
+export async function fromHeic(file) {
   if (!window.HeicTo) await new Promise((ok, fail) => {
     const s = document.createElement("script");
     s.src = HEIC; s.onload = ok; s.onerror = () => { s.remove(); fail(new Error("Could not load the HEIC converter. Check the internet.")); };
